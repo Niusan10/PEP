@@ -44,6 +44,7 @@
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     peso: '<path d="M5 6.5h14l1.5 13.5h-17z"/><path d="M9 10.5a3 3 0 0 1 6 0"/><path d="M12 10.5l1.4-1.6"/>',
+    refresh: '<path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20.5 5v6.5H14"/>',
     analisis: '<path d="M3.5 19.5l5-6 4 3.5 7.5-9"/><path d="M15 8h5v5"/>',
     anual: '<path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="M8.5 12h7M8.5 15h7M8.5 18h4"/>',
   };
@@ -376,7 +377,7 @@
     const v = $('#view');
     const fns = { peso: viewPeso, analisis: viewAnalisis, anual: viewAnual, resumen: viewResumen, objetivos: viewObjetivos, habitos: viewHabitos, viajes: viewViajes, oscuridad: viewOscuridad, luz: viewLuz };
     v.innerHTML = fns[tab]();
-    const after = { objetivos: bindObjetivos, habitos: bindHabitos, viajes: bindViajes, oscuridad: bindOscuridad, luz: bindLuz, peso: bindPeso, resumen: bindResumen, anual: bindAnual }[tab];
+    const after = { objetivos: bindObjetivos, habitos: bindHabitos, viajes: bindViajes, oscuridad: bindOscuridad, luz: bindLuz, peso: bindPeso, analisis: bindAnalisis, resumen: bindResumen, anual: bindAnual }[tab];
     if (after) after(v);
   }
 
@@ -1292,8 +1293,10 @@
     }
     return out;
   }
+  let analisisAt = null;
   function viewAnalisis() {
     const r = analizar();
+    analisisAt = new Date();
     const AREAS_AN = [
       ['oscuridad', 'Oscuridad', 'oscuridad', 'night'], ['luz', 'Luces y sombras', 'luz', 'gold'], ['objetivos', 'Objetivos', 'objetivos', 'green'],
       ['habitos', 'Hábitos', 'habitos', 'accent'], ['viajes', 'Viajes', 'viajes', 'sky'], ['peso', 'Peso', 'peso', 'accent'], ['comparativa', `Frente a ${year - 1}`, 'chart', ''],
@@ -1305,8 +1308,27 @@
     return `
       <div class="section-head"><div class="kicker">Análisis ${year}</div><h2>Patrones y conclusiones</h2>
         <p>Calculado con lo que has apuntado. Cuantos más datos, más fino.</p></div>
+      <div class="an-refresh"><button class="btn primary" id="recalc">${ic('refresh')}Recalcular patrones</button>
+        <span class="muted">Calculado a las ${pad(analisisAt.getHours())}:${pad(analisisAt.getMinutes())}</span></div>
       ${top.length ? `<div class="card an-top"><div class="card-title"><h3>${badge('analisis', 'accent')}Lo más destacado</h3></div>${top.map(row).join('')}</div>` : ''}
       ${cards || '<div class="card"><div class="empty">Todavía no hay datos suficientes en este año para sacar patrones.</div></div>'}`;
+  }
+
+  function bindAnalisis(v) {
+    const b = $('#recalc', v);
+    b.addEventListener('click', async () => {
+      b.disabled = true; b.classList.add('busy');
+      // Trae lo último guardado (por si apuntaste desde otro dispositivo) y vuelve a calcular
+      try {
+        await flush();
+        if (!pending && !saving) {
+          const { data } = await api('/api/data');
+          if (data && data.years && !pending) { state = data; persistLocal(); }
+        }
+      } catch { /* sin conexión: se recalcula con lo que hay en el móvil */ }
+      await new Promise((r) => setTimeout(r, 350));
+      if (tab === 'analisis') { render(); toast('Patrones recalculados'); }
+    });
   }
 
   // ----- Oscuridad -----
