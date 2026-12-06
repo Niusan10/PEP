@@ -491,3 +491,13 @@ body { overscroll-behavior-y: none; }
   .sheet { max-height: 100dvh; border-radius: 16px 16px 0 0; }
   .login { align-items: start; }
 }
+
+/* Resumen del año */
+.anual-card { padding: 0; overflow: hidden; }
+.anual-text { display: block; width: 100%; min-height: 260px; resize: none; border: 0; border-radius: 0; background: transparent;
+  padding: 18px 16px; font-size: 16px; line-height: 1.65; color: var(--text); }
+.anual-text:focus { box-shadow: none; }
+.anual-foot { display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.anual-pistas summary { cursor: pointer; font-size: 14px; font-weight: 500; color: var(--text-2); }
+.anual-pistas ul { margin: 12px 0 0; padding-left: 18px; color: var(--text-2); font-size: 14px; line-height: 1.6; }
+.anual-pistas li { margin-bottom: 6px; }

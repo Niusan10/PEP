@@ -43,6 +43,7 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    anual: '<path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="M8.5 12h7M8.5 15h7M8.5 18h4"/>',
   };
   const ic = (name, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
   const badge = (name, tone = '') => `<span class="ico-badge ${tone}">${ic(name)}</span>`;
@@ -67,6 +68,7 @@
     { key: 'viajes', label: 'Viajes' },
     { key: 'oscuridad', label: 'Oscuridad' },
     { key: 'luz', label: 'Luz' },
+    { key: 'anual', label: 'Resumen del año' },
   ];
   const HABIT_COLS = [
     { key: 'conseguido', label: 'Conseguidos' },
@@ -91,7 +93,7 @@
   function emptyYear() {
     const objetivos = {};
     AREAS.forEach((a) => { objetivos[a.key] = [{ text: '', done: false, date: '' }, { text: '', done: false, date: '' }]; });
-    return { lema: '', palabraOk: true, retos: [], objetivos, habitos: [], viajes: [], oscuridad: [], felicidad: [], dar: [], decisiones: [], felizCuando: [], pesos: [], pesoObjetivo: '' };
+    return { lema: '', palabraOk: true, retos: [], objetivos, habitos: [], viajes: [], oscuridad: [], felicidad: [], dar: [], decisiones: [], felizCuando: [], pesos: [], pesoObjetivo: '', resumenAnual: '' };
   }
   function Y() {
     if (!state.years[year]) state.years[year] = emptyYear();
@@ -366,9 +368,9 @@
   function render() {
     $('#yearLabel').textContent = year;
     const v = $('#view');
-    const fns = { resumen: viewResumen, objetivos: viewObjetivos, habitos: viewHabitos, viajes: viewViajes, oscuridad: viewOscuridad, luz: viewLuz };
+    const fns = { anual: viewAnual, resumen: viewResumen, objetivos: viewObjetivos, habitos: viewHabitos, viajes: viewViajes, oscuridad: viewOscuridad, luz: viewLuz };
     v.innerHTML = fns[tab]();
-    const after = { objetivos: bindObjetivos, habitos: bindHabitos, viajes: bindViajes, oscuridad: bindOscuridad, luz: bindLuz, resumen: bindResumen }[tab];
+    const after = { objetivos: bindObjetivos, habitos: bindHabitos, viajes: bindViajes, oscuridad: bindOscuridad, luz: bindLuz, resumen: bindResumen, anual: bindAnual }[tab];
     if (after) after(v);
   }
 
@@ -510,6 +512,42 @@
     ];
     openSheet(`<h3>¿Qué quieres apuntar?</h3><div class="qgrid">${opts.map((o, i) => `<button class="qbtn" data-q="${i}">${badge(o[0], o[2])}<span>${o[1]}</span></button>`).join('')}</div>`, (el) => {
       $$('[data-q]', el).forEach((b) => b.addEventListener('click', () => { closeSheet(); opts[Number(b.dataset.q)][3](); }));
+    });
+  }
+
+  // ----- Resumen del año (texto libre) -----
+  const wordCount = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
+  function viewAnual() {
+    const y = Y();
+    const goals = AREAS.flatMap((a) => y.objetivos[a.key].filter((g) => g.done && g.text.trim()).map((g) => g.text.trim()));
+    const habits = y.habitos.filter((h) => h.status === 'conseguido').map((h) => h.name);
+    const trips = yearList(y.viajes, 'inicio');
+    const pistas = [
+      goals.length ? `<li><b>Objetivos conseguidos:</b> ${goals.map(esc).join(' · ')}</li>` : '',
+      habits.length ? `<li><b>Hábitos consolidados:</b> ${habits.map(esc).join(' · ')}</li>` : '',
+      trips.length ? `<li><b>Viajes:</b> ${trips.map((t) => esc(t.destino)).join(' · ')}</li>` : '',
+      `<li><b>Luz:</b> ${yearList(y.felicidad, 'fecha').length} momentos de felicidad · ${yearList(y.dar, 'fecha').length} veces dando sin esperar nada</li>`,
+    ].join('');
+    const n = wordCount(y.resumenAnual);
+    return `
+      <div class="section-head"><div class="kicker">Resumen ${year}${y.lema ? ` · ${esc(y.lema)}` : ''}</div><h2>Lo que he conseguido este año</h2>
+        <p>Escríbelo al final del año, con calma. Ser consciente de lo que logras también es parte del plan.</p></div>
+      <div class="card anual-card">
+        <textarea id="anualText" class="anual-text" placeholder="Este año he conseguido…">${esc(y.resumenAnual)}</textarea>
+        <div class="anual-foot"><span id="anualCount">${n} ${n === 1 ? 'palabra' : 'palabras'}</span><span>Se guarda solo</span></div>
+      </div>
+      <details class="card anual-pistas"><summary>Para ayudarte a recordar</summary><ul>${pistas}</ul></details>`;
+  }
+  function bindAnual(v) {
+    const ta = $('#anualText', v);
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(260, ta.scrollHeight + 2) + 'px'; };
+    grow();
+    ta.addEventListener('input', () => {
+      Y().resumenAnual = ta.value;
+      const n = wordCount(ta.value);
+      $('#anualCount', v).textContent = `${n} ${n === 1 ? 'palabra' : 'palabras'}`;
+      grow();
+      commit(false);
     });
   }
 
