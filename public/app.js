@@ -43,6 +43,7 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    analisis: '<path d="M3.5 19.5l5-6 4 3.5 7.5-9"/><path d="M15 8h5v5"/>',
     anual: '<path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="M8.5 12h7M8.5 15h7M8.5 18h4"/>',
   };
   const ic = (name, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -68,6 +69,7 @@
     { key: 'viajes', label: 'Viajes' },
     { key: 'oscuridad', label: 'Oscuridad' },
     { key: 'luz', label: 'Luces y sombras' },
+    { key: 'analisis', label: 'Análisis' },
     { key: 'anual', label: 'Resumen del año' },
   ];
   const HABIT_COLS = [
@@ -370,7 +372,7 @@
   function render() {
     $('#yearLabel').textContent = year;
     const v = $('#view');
-    const fns = { anual: viewAnual, resumen: viewResumen, objetivos: viewObjetivos, habitos: viewHabitos, viajes: viewViajes, oscuridad: viewOscuridad, luz: viewLuz };
+    const fns = { analisis: viewAnalisis, anual: viewAnual, resumen: viewResumen, objetivos: viewObjetivos, habitos: viewHabitos, viajes: viewViajes, oscuridad: viewOscuridad, luz: viewLuz };
     v.innerHTML = fns[tab]();
     const after = { objetivos: bindObjetivos, habitos: bindHabitos, viajes: bindViajes, oscuridad: bindOscuridad, luz: bindLuz, resumen: bindResumen, anual: bindAnual }[tab];
     if (after) after(v);
@@ -1057,6 +1059,205 @@
       <div class="card-title"><h3>${badge('check', 'green')}Rachas limpias</h3><span class="meta">días seguidos</span></div>
       ${DARK.map((d) => streakRow(d, big)).join('')}
     </div>`;
+  }
+
+  // ----- Análisis: patrones y conclusiones calculados con reglas (sin salir de la app) -----
+  const WD_PLURAL = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
+  const pctTxt = (x) => `${Math.round(x * 100)}%`;
+  const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  function analizar() {
+    const y = Y();
+    const now = new Date();
+    const today = todayISO();
+    const isCurrent = year === now.getFullYear();
+    const yStart = `${year}-01-01`;
+    const yEnd = isCurrent ? today : `${year}-12-31`;
+    const elapsed = Math.max(1, daysBetween(yStart, yEnd) + 1);
+    const monthsElapsed = isCurrent ? now.getMonth() + 1 : 12;
+    const out = { oscuridad: [], luz: [], objetivos: [], habitos: [], viajes: [], peso: [], comparativa: [] };
+    const add = (area, tone, title, text, score = 1) => out[area].push({ tone, title, text, score });
+
+    // Días de viaje del año
+    const trips = yearList(y.viajes, 'inicio');
+    const tripDays = new Set();
+    trips.filter((t) => !t.soloMes).forEach((t) => {
+      const fin = t.fin && t.fin >= t.inicio ? t.fin : t.inicio;
+      for (let d = parseISO(t.inicio); d <= parseISO(fin); d.setDate(d.getDate() + 1)) tripDays.add(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+    });
+    const tripShare = Math.min(1, tripDays.size / elapsed);
+
+    // ---- Oscuridad ----
+    const dark = yearList(y.oscuridad, 'fecha').filter((x) => x.fecha <= yEnd);
+    if (dark.length >= 4) {
+      const wd = Array(7).fill(0); dark.forEach((x) => wd[parseISO(x.fecha).getDay()]++);
+      const weekend = (wd[0] + wd[5] + wd[6]) / dark.length;
+      if (weekend >= 0.6) add('oscuridad', 'bad', 'El fin de semana es tu punto débil', `El ${pctTxt(weekend)} de tus recaídas caen en viernes, sábado o domingo, aunque solo son el 43% de los días. Ahí es donde más rinde tener un plan.`, 3);
+      else if (weekend <= 0.3) add('oscuridad', 'neutral', 'Las recaídas no son cosa del finde', `Solo el ${pctTxt(weekend)} cae en viernes, sábado o domingo: el detonante parece más la rutina de diario que el ocio.`, 2);
+      const maxD = wd.indexOf(Math.max(...wd));
+      if (wd[maxD] / dark.length >= 0.28) add('oscuridad', 'bad', `Ojo con los ${WD_PLURAL[maxD]}`, `${plural(wd[maxD], 'recaída', 'recaídas')} de ${dark.length} han sido en ${WD_PLURAL[maxD]} (${pctTxt(wd[maxD] / dark.length)}).`, 2);
+      // Tendencia: primera mitad del periodo frente a la segunda
+      const mid = Math.floor(monthsElapsed / 2);
+      if (mid >= 2) {
+        const a = dark.filter((x) => monthOf(x.fecha) < mid).length / mid;
+        const b = dark.filter((x) => monthOf(x.fecha) >= mid).length / (monthsElapsed - mid);
+        if (a > 0 && b <= a * 0.6) add('oscuridad', 'good', 'Vas a menos', `Has pasado de ${a.toLocaleString('es-ES', { maximumFractionDigits: 1 })} recaídas al mes en la primera parte del año a ${b.toLocaleString('es-ES', { maximumFractionDigits: 1 })} en la segunda. Lo que estás haciendo funciona.`, 3);
+        else if (b > 0 && b >= Math.max(a, 0.5) * 1.5) add('oscuridad', 'bad', 'Vas a más', `De ${a.toLocaleString('es-ES', { maximumFractionDigits: 1 })} recaídas al mes en la primera parte del año a ${b.toLocaleString('es-ES', { maximumFractionDigits: 1 })} en la segunda. Merece la pena pararse a ver qué ha cambiado.`, 3);
+      }
+      // Mes más difícil
+      const bm = countByMonth(dark, 'fecha'); const mm = bm.indexOf(Math.max(...bm));
+      if (bm[mm] >= 3) add('oscuridad', 'neutral', `${MONTHS_FULL[mm][0].toUpperCase() + MONTHS_FULL[mm].slice(1)} fue el mes más difícil`, `${plural(bm[mm], 'recaída', 'recaídas')} ese mes. ¿Qué estaba pasando entonces?`, 1);
+      // Tipos que vienen encadenados (B en los 0-1 días siguientes a A)
+      let bestPair = null;
+      DARK.forEach((A) => DARK.forEach((B) => {
+        if (A.key === B.key) return;
+        const as = dark.filter((x) => x.tipo === A.key);
+        if (as.length < 2) return;
+        const hits = as.filter((x) => dark.some((z) => z.tipo === B.key && daysBetween(x.fecha, z.fecha) >= 0 && daysBetween(x.fecha, z.fecha) <= 1)).length;
+        if (hits >= 2 && hits / as.length >= 0.4 && (!bestPair || hits > bestPair.hits)) bestPair = { A, B, hits, n: as.length };
+      }));
+      if (bestPair) add('oscuridad', 'bad', `Una cosa lleva a la otra: ${bestPair.A.one.toLowerCase()} y ${bestPair.B.one.toLowerCase()}`, `En ${bestPair.hits} de ${bestPair.n} veces, después de «${bestPair.A.one.toLowerCase()}» vino «${bestPair.B.one.toLowerCase()}» ese mismo día o al siguiente. Cortar lo primero te ahorra lo segundo.`, 3);
+      // Recaídas viajando
+      if (tripDays.size >= 5) {
+        const inTrip = dark.filter((x) => tripDays.has(x.fecha)).length / dark.length;
+        if (inTrip >= tripShare * 2 && inTrip >= 0.2) add('oscuridad', 'bad', 'De viaje te cuesta más', `El ${pctTxt(inTrip)} de las recaídas fueron viajando, aunque de viaje solo has pasado el ${pctTxt(tripShare)} del año.`, 2);
+        else if (inTrip <= tripShare * 0.5) add('oscuridad', 'good', 'De viaje te cuidas', `Viajando has tenido menos recaídas de lo que te tocaría por tiempo (${pctTxt(inTrip)} de las recaídas en un ${pctTxt(tripShare)} del año).`, 1);
+      }
+    }
+    // Rachas
+    const rachas = DARK.map((d) => ({ d, s: streakInfo(d.key), c: dark.filter((x) => x.tipo === d.key).length })).filter((r) => r.s);
+    if (rachas.length) {
+      const best = rachas.slice().sort((a, b) => b.s.current - a.s.current)[0];
+      if (best.s.current >= 7) add('oscuridad', 'good', `Tu mejor racha: ${best.s.current} días ${SIN_LABEL[best.d.key]}`, best.s.isRecord ? 'Es tu récord. Cada día que sumas es nuevo territorio.' : `Tu récord está en ${best.s.prevBest} días; te faltan ${best.s.prevBest - best.s.current}.`, 2);
+      const worst = rachas.slice().sort((a, b) => b.c - a.c)[0];
+      if (worst.c >= 3) add('oscuridad', 'neutral', `${worst.d.label} es lo que más se repite`, `${plural(worst.c, 'vez', 'veces')} en ${year}, el ${pctTxt(worst.c / Math.max(1, dark.length))} de todo lo registrado en Oscuridad. Si eliges una sola batalla, es esta.`, 2);
+    }
+    if (!dark.length && isCurrent && monthsElapsed > 1) add('oscuridad', 'good', 'Año sin recaídas registradas', 'No hay nada apuntado en Oscuridad este año. Si es real, es un logro enorme.', 2);
+
+    // ---- Luces y sombras ----
+    const fel = yearList(y.felicidad, 'fecha');
+    const dar = yearList(y.dar, 'fecha');
+    const dec = yearList(y.decisiones, 'fecha');
+    if (fel.length >= 3) {
+      const tc = {}; const ti = {};
+      fel.forEach((m) => (m.tags || []).forEach((t) => { tc[t] = (tc[t] || 0) + 1; ti[t] = (ti[t] || 0) + (Number(m.intensidad) || 0); }));
+      const tags = Object.keys(tc).sort((a, b) => tc[b] - tc[a]);
+      if (tags.length) {
+        const top = tags.slice(0, 3);
+        add('luz', 'good', `Lo que más te da luz: ${top.join(', ').toLowerCase()}`, `${top.map((t) => `${t} aparece en ${plural(tc[t], 'momento', 'momentos')}`).join('; ')} de tus ${fel.length} momentos felices.`, 3);
+        const withI = tags.filter((t) => tc[t] >= 2);
+        const avg = fel.reduce((s2, m) => s2 + (Number(m.intensidad) || 0), 0) / fel.length;
+        if (withI.length && avg) {
+          const ti2 = withI.sort((a, b) => ti[b] / tc[b] - ti[a] / tc[a])[0];
+          const v = ti[ti2] / tc[ti2];
+          if (v >= avg + 0.4) add('luz', 'good', `Los momentos con «${ti2}» son los más intensos`, `Les das un ${v.toLocaleString('es-ES', { maximumFractionDigits: 1 })} de 5 de media, frente al ${avg.toLocaleString('es-ES', { maximumFractionDigits: 1 })} del resto.`, 2);
+        }
+      }
+      const exact = fel.filter((m) => !m.soloMes);
+      if (exact.length >= 5) {
+        const wd = Array(7).fill(0); exact.forEach((m) => wd[parseISO(m.fecha).getDay()]++);
+        const md = wd.indexOf(Math.max(...wd));
+        if (wd[md] / exact.length >= 0.28) add('luz', 'neutral', `Los ${WD_PLURAL[md]} vibras más`, `${plural(wd[md], 'momento feliz', 'momentos felices')} de ${exact.length} fueron en ${WD_PLURAL[md]}.`, 1);
+        if (tripDays.size >= 5) {
+          const inT = exact.filter((m) => tripDays.has(m.fecha)).length / exact.length;
+          if (tripShare > 0 && inT >= tripShare * 2 && inT >= 0.2) add('luz', 'good', 'Viajar te hace feliz (y se nota)', `El ${pctTxt(inT)} de tus momentos felices fueron de viaje, aunque solo has viajado el ${pctTxt(tripShare)} del año: viajando eres unas ${Math.round(inT / tripShare)} veces más propenso a vivir un momento así.`, 3);
+        }
+      }
+      // Meses con luz frente a recaídas
+      const fm = countByMonth(fel, 'fecha').slice(0, monthsElapsed); const dm = countByMonth(dark, 'fecha').slice(0, monthsElapsed);
+      if (monthsElapsed >= 4 && dark.length >= 4) {
+        const sorted = fm.slice().sort((a, b) => a - b); const med = sorted[Math.floor(sorted.length / 2)];
+        const hi = fm.map((v, i) => (v > med ? i : -1)).filter((i) => i >= 0); const lo = fm.map((v, i) => (v <= med ? i : -1)).filter((i) => i >= 0);
+        if (hi.length && lo.length) {
+          const a = hi.reduce((s2, i) => s2 + dm[i], 0) / hi.length; const b = lo.reduce((s2, i) => s2 + dm[i], 0) / lo.length;
+          if (b >= a * 1.5 && b - a >= 1) add('luz', 'good', 'Más luz, menos oscuridad', `En los meses con más momentos felices tuviste ${a.toLocaleString('es-ES', { maximumFractionDigits: 1 })} recaídas de media; en el resto, ${b.toLocaleString('es-ES', { maximumFractionDigits: 1 })}. Buscar luz también te protege.`, 3);
+        }
+      }
+      const fmAll = countByMonth(fel, 'fecha').slice(0, monthsElapsed);
+      const empty = fmAll.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0 && !(isCurrent && i === now.getMonth()));
+      if (empty.length >= 2) add('luz', 'neutral', 'Meses sin momentos apuntados', `${empty.map((i) => MONTHS_FULL[i]).join(', ')}. ¿No los hubo o no los apuntaste?`, 1);
+    } else add('luz', 'neutral', 'Faltan momentos para ver patrones', `Llevas ${plural(fel.length, 'momento feliz', 'momentos felices')}. Con unos pocos más (y etiquetas) saldrá qué te da luz.`, 0);
+    if (dar.length) {
+      const per = dar.length / monthsElapsed;
+      add('luz', per >= 1 ? 'good' : 'neutral', `Das sin esperar nada ${per >= 1 ? `unas ${Math.round(per)} veces al mes` : `una vez cada ${Math.round(1 / per)} meses`}`, `${plural(dar.length, 'vez', 'veces')} en ${year}.${dar.filter((m) => m.para).length ? ` A quien más: ${(() => { const c = {}; dar.forEach((m) => { if (m.para) c[m.para] = (c[m.para] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0]; })()}.` : ''}`, 1);
+    }
+    if (dec.length) add('luz', 'good', `${plural(dec.length, 'decisión', 'decisiones')} con asertividad`, dec.filter((m) => m.resultado).length ? `${dec.filter((m) => m.resultado).length} con resultado apuntado. Releerlas ayuda a confiar más en ti la próxima vez.` : 'Apunta el resultado de cada una: verás que decidir rápido suele salir bien.', 1);
+
+    // ---- Objetivos ----
+    const yearPct = elapsed / (daysBetween(yStart, `${year}-12-31`) + 1);
+    const goals = AREAS.map((a) => ({ a, l: y.objetivos[a.key].filter((g) => g.text.trim()) }));
+    const all = goals.flatMap((g) => g.l); const done = all.filter((g) => g.done);
+    if (all.length) {
+      const gp = done.length / Math.max(6, all.length);
+      if (gp >= yearPct) add('objetivos', 'good', 'Vas por delante del calendario', `${done.length} de ${Math.max(6, all.length)} objetivos conseguidos (${pctTxt(gp)}) con el ${pctTxt(yearPct)} del año pasado.`, 2);
+      else add('objetivos', 'bad', 'Los objetivos van por detrás del calendario', `${pctTxt(gp)} conseguido con el ${pctTxt(yearPct)} del año pasado. Pendientes: ${all.filter((g) => !g.done).map((g) => g.text.trim()).join(', ')}.`, isCurrent ? 3 : 2);
+      const byArea = goals.map((g) => ({ ...g, p: g.l.length ? g.l.filter((x) => x.done).length / g.l.length : 0 }));
+      const strong = byArea.slice().sort((a, b) => b.p - a.p)[0]; const weak = byArea.slice().sort((a, b) => a.p - b.p)[0];
+      if (strong.p > weak.p) add('objetivos', 'neutral', `Tu área más fuerte: ${strong.a.label.toLowerCase()}`, `La que más se está quedando atrás es la ${weak.a.label.toLowerCase()}.`, 1);
+      const dated = done.filter((g) => g.date).sort((a, b) => a.date.localeCompare(b.date));
+      if (dated.length >= 2) add('objetivos', 'neutral', `Logros entre ${MONTHS_FULL[monthOf(dated[0].date)]} y ${MONTHS_FULL[monthOf(dated[dated.length - 1].date)]}`, `El primero fue «${dated[0].text.trim()}» y el último «${dated[dated.length - 1].text.trim()}».`, 0);
+    }
+    if (all.length < 6) add('objetivos', 'neutral', `Te ${6 - all.length === 1 ? 'falta' : 'faltan'} ${plural(6 - all.length, 'objetivo', 'objetivos')} por definir`, 'Lo que no se escribe es más fácil que no pase.', 1);
+
+    // ---- Hábitos ----
+    const hab = (k) => y.habitos.filter((h) => h.status === k);
+    if (y.habitos.length) {
+      if (hab('conseguido').length) add('habitos', 'good', `${plural(hab('conseguido').length, 'hábito consolidado', 'hábitos consolidados')}`, hab('conseguido').map((h) => h.name).join(', ') + '.', 2);
+      const close = hab('proceso').filter((h) => h.streakStart).map((h) => ({ h, d: habitDays(h) })).filter((x) => x.d < HABIT_GOAL).sort((a, b) => b.d - a.d)[0];
+      if (close && close.d >= HABIT_GOAL / 2) add('habitos', 'good', `«${close.h.name}» está a punto`, `${close.d} de ${HABIT_GOAL} días. Te faltan ${HABIT_GOAL - close.d} para darlo por consolidado.`, 2);
+      if (hab('banquillo').length >= 3 && hab('banquillo').length > hab('proceso').length) add('habitos', 'neutral', 'Mucho banquillo', `Tienes ${hab('banquillo').length} hábitos esperando y ${hab('proceso').length} en proceso. Mejor pocos y de verdad.`, 1);
+      if (!hab('proceso').length && hab('banquillo').length) add('habitos', 'neutral', 'Ningún hábito en marcha', `Saca uno del banquillo: ${hab('banquillo')[0].name}, por ejemplo.`, 1);
+    }
+
+    // ---- Viajes ----
+    if (trips.length) {
+      const ms = new Set(trips.map((t) => monthOf(t.inicio)));
+      const sorted = trips.map((t) => t.inicio).sort();
+      let gap = 0, gapFrom = null;
+      [yStart, ...sorted, yEnd].forEach((d, i, arr) => { if (i) { const g = daysBetween(arr[i - 1], d); if (g > gap) { gap = g; gapFrom = arr[i - 1]; } } });
+      add('viajes', 'neutral', `${plural(trips.length, 'viaje', 'viajes')} en ${ms.size} de ${monthsElapsed} meses`, `${tripDays.size ? `${plural(tripDays.size, 'día', 'días')} fuera de casa (${pctTxt(tripShare)} del año). ` : ''}El periodo más largo sin viajar fue de ${gap} días, desde ${fmtDate(gapFrom)}.`, 1);
+      const con = {}; trips.forEach((t) => { if (t.con) con[t.con] = (con[t.con] || 0) + 1; });
+      const tc = Object.keys(con).sort((a, b) => con[b] - con[a])[0];
+      if (tc && con[tc] >= 2) add('viajes', 'neutral', `Tu compañía de viaje: ${tc}`, `${plural(con[tc], 'viaje', 'viajes')} juntos este año.`, 1);
+    }
+
+    // ---- Peso ----
+    const pesos = y.pesos.filter((p) => p.fecha && p.kg).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    if (pesos.length >= 2) {
+      const f = pesos[0], l = pesos[pesos.length - 1];
+      const diff = Number(l.kg) - Number(f.kg); const months = Math.max(0.5, daysBetween(f.fecha, l.fecha) / 30.4);
+      const rate = diff / months; const goal = Number(y.pesoObjetivo);
+      let txt = `${diff <= 0 ? 'Has bajado' : 'Has subido'} ${Math.abs(diff).toLocaleString('es-ES', { maximumFractionDigits: 1 })} kg desde el ${fmtDate(f.fecha)} (${Math.abs(rate).toLocaleString('es-ES', { maximumFractionDigits: 1 })} kg al mes).`;
+      if (goal && rate < 0 && Number(l.kg) > goal) { const m = Math.ceil((Number(l.kg) - goal) / -rate); txt += ` A este ritmo llegarías a ${goal.toLocaleString('es-ES')} kg en unos ${plural(m, 'mes', 'meses')}.`; }
+      add('peso', diff <= 0 ? 'good' : 'bad', diff <= 0 ? 'El peso va en buena dirección' : 'El peso va al alza', txt, 2);
+    }
+
+    // ---- Comparativa con el año anterior (mismo periodo) ----
+    const prev = state.years[year - 1];
+    if (prev) {
+      const cut = (s2) => `${year - 1}${s2.slice(4)}`;
+      const pEnd = cut(yEnd);
+      const pd = (prev.oscuridad || []).filter((x) => x.fecha && yearOf(x.fecha) === year - 1 && x.fecha <= pEnd).length;
+      const pf = (prev.felicidad || []).filter((x) => x.fecha && yearOf(x.fecha) === year - 1 && x.fecha <= pEnd).length;
+      if (pd || dark.length) add('comparativa', dark.length <= pd ? 'good' : 'bad', `Oscuridad: ${dark.length} frente a ${pd} en ${year - 1}`, `Contando hasta la misma fecha del año. ${dark.length < pd ? `${pd - dark.length} recaídas menos.` : dark.length > pd ? `${dark.length - pd} más que el año pasado.` : 'Igual que el año pasado.'}`, 2);
+      if (pf || fel.length) add('comparativa', fel.length >= pf ? 'good' : 'neutral', `Momentos felices: ${fel.length} frente a ${pf} en ${year - 1}`, 'Contando hasta la misma fecha del año.', 1);
+    }
+    return out;
+  }
+  function viewAnalisis() {
+    const r = analizar();
+    const AREAS_AN = [
+      ['oscuridad', 'Oscuridad', 'oscuridad', 'night'], ['luz', 'Luces y sombras', 'luz', 'gold'], ['objetivos', 'Objetivos', 'objetivos', 'green'],
+      ['habitos', 'Hábitos', 'habitos', 'accent'], ['viajes', 'Viajes', 'viajes', 'sky'], ['peso', 'Peso', 'fisica', 'accent'], ['comparativa', `Frente a ${year - 1}`, 'chart', ''],
+    ];
+    const row = (i) => `<div class="an-item ${i.tone}"><i></i><div><div class="an-t">${esc(i.title)}</div><div class="an-d">${esc(i.text)}</div></div></div>`;
+    const top = Object.values(r).flat().filter((i) => i.score >= 2).sort((a, b) => b.score - a.score).slice(0, 3);
+    const cards = AREAS_AN.filter(([k]) => r[k].length).map(([k, label, icon, tone]) => `
+      <div class="card"><div class="card-title"><h3>${badge(icon, tone)}${label}</h3></div>${r[k].map(row).join('')}</div>`).join('');
+    return `
+      <div class="section-head"><div class="kicker">Análisis ${year}</div><h2>Patrones y conclusiones</h2>
+        <p>Calculado con lo que has apuntado. Cuantos más datos, más fino.</p></div>
+      ${top.length ? `<div class="card an-top"><div class="card-title"><h3>${badge('analisis', 'accent')}Lo más destacado</h3></div>${top.map(row).join('')}</div>` : ''}
+      ${cards || '<div class="card"><div class="empty">Todavía no hay datos suficientes en este año para sacar patrones.</div></div>'}`;
   }
 
   // ----- Oscuridad -----
