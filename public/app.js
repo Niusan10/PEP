@@ -67,7 +67,7 @@
     { key: 'habitos', label: 'Hábitos' },
     { key: 'viajes', label: 'Viajes' },
     { key: 'oscuridad', label: 'Oscuridad' },
-    { key: 'luz', label: 'Luz' },
+    { key: 'luz', label: 'Luces y sombras' },
     { key: 'anual', label: 'Resumen del año' },
   ];
   const HABIT_COLS = [
@@ -441,7 +441,7 @@
       </div>
 
       <div class="card link" data-go="luz">
-        <div class="card-title"><h3>${badge('luz', 'gold')}Luz</h3></div>
+        <div class="card-title"><h3>${badge('luz', 'gold')}Luces y sombras</h3></div>
         <div class="stats">
           <div class="stat gold"><div class="n">${fel.length}</div><div class="l">Momentos de felicidad${isCurrent ? `<br>${inMonth(fel, 'fecha')} este mes` : ''}</div></div>
           <div class="stat green"><div class="n">${dar.length}</div><div class="l">Dar sin esperar nada${isCurrent ? `<br>${inMonth(dar, 'fecha')} este mes` : ''}</div></div>
@@ -526,7 +526,7 @@
       goals.length ? `<li><b>Objetivos conseguidos:</b> ${goals.map(esc).join(' · ')}</li>` : '',
       habits.length ? `<li><b>Hábitos consolidados:</b> ${habits.map(esc).join(' · ')}</li>` : '',
       trips.length ? `<li><b>Viajes:</b> ${trips.map((t) => esc(t.destino)).join(' · ')}</li>` : '',
-      `<li><b>Luz:</b> ${yearList(y.felicidad, 'fecha').length} momentos de felicidad · ${yearList(y.dar, 'fecha').length} veces dando sin esperar nada</li>`,
+      `<li><b>Luces y sombras:</b> ${yearList(y.felicidad, 'fecha').length} momentos de felicidad · ${yearList(y.dar, 'fecha').length} veces dando sin esperar nada</li>`,
     ].join('');
     const n = wordCount(y.resumenAnual);
     return `
@@ -1057,7 +1057,7 @@
 
     if (luzFilter === 'decisiones') {
       return `
-        <div class="section-head"><div class="kicker">Luz ${year}</div><h2>Decisiones sin pensar</h2>
+        <div class="section-head"><div class="kicker">Luces y sombras ${year}</div><h2>Decisiones sin pensar</h2>
           <p>Las veces que decidiste en el momento, sin darle vueltas.</p></div>
         ${seg}
         <div class="card"><div class="card-title"><h3>${badge('decision', 'sky')}Por meses</h3><span class="meta">${dec.length} este año</span></div>${monthBars(countByMonth(y.decisiones, 'fecha'), 'sky')}</div>
@@ -1078,7 +1078,7 @@
       const bestWd = Math.max(...wd);
       const wdLabel = bestWd ? WEEKDAYS[wd.indexOf(bestWd)] : null;
       return `
-        <div class="section-head"><div class="kicker">Luz ${year}</div><h2>Lo que me da luz</h2>
+        <div class="section-head"><div class="kicker">Luces y sombras ${year}</div><h2>Lo que me da luz</h2>
           <p>Momentos en los que vibras, para encontrar patrones.</p></div>
         ${seg}
         <div class="card"><div class="card-title"><h3>${badge('luz', 'gold')}Cuándo soy más feliz</h3><div style="display:flex;gap:6px"><button class="btn sm" id="addFeliz">${ic('plus')}Añadir</button><button class="btn sm ghost" id="editFeliz">Editar</button></div></div>
@@ -1097,7 +1097,7 @@
         ${fab('addLuz', 'Momento')}`;
     }
     return `
-      <div class="section-head"><div class="kicker">Luz ${year}</div><h2>Dar sin esperar nada</h2>
+      <div class="section-head"><div class="kicker">Luces y sombras ${year}</div><h2>Dar sin esperar nada</h2>
         <p>Lo que haces por los demás, sin ningún tipo de lucro.</p></div>
       ${seg}
       <div class="card"><div class="card-title"><h3>${badge('dar', 'green')}Por meses</h3><span class="meta">${dar.length} este año</span></div>${monthBars(countByMonth(y.dar, 'fecha'), 'green')}</div>
