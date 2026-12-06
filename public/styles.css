@@ -501,3 +501,9 @@ body { overscroll-behavior-y: none; }
 .anual-pistas summary { cursor: pointer; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .anual-pistas ul { margin: 12px 0 0; padding-left: 18px; color: var(--text-2); font-size: 14px; line-height: 1.6; }
 .anual-pistas li { margin-bottom: 6px; }
+
+/* Vista detalle por tipo (Oscuridad) */
+[data-detail] { cursor: pointer; }
+.streak-row[data-detail]:active, .st[data-detail]:active { opacity: .8; }
+button.plus { background: none; border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+.back-link { display: inline-block; margin: 0 0 10px; font-size: 14px; }
