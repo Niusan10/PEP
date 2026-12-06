@@ -517,3 +517,24 @@ button.plus { background: none; border: 0; padding: 0; font-family: inherit; cur
 .an-t { font-weight: 500; font-size: 14.5px; }
 .an-d { color: var(--text-2); font-size: 13.5px; margin-top: 2px; line-height: 1.5; }
 .an-top { border-color: var(--line-2); }
+
+/* Peso */
+.stats.two { grid-template-columns: repeat(2, 1fr); }
+.stat.red .n { color: var(--red); }
+.peso-week { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--text);
+  border-color: var(--accent); background: var(--accent-soft); }
+.peso-week.done { border-color: var(--line); background: var(--surface); cursor: default; }
+.peso-week .t { font-weight: 500; font-size: 15px; }
+.peso-week .s { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.peso-week .go { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; }
+.peso-week .go .ico { width: 18px; height: 18px; stroke-width: 2.2; }
+.peso-chart { width: 100%; height: auto; margin-top: 14px; display: block; }
+.peso-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+.peso-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.peso-row { cursor: pointer; align-items: center; }
+.peso-row .title .muted { font-weight: 400; font-size: 12.5px; }
+.peso-kg { margin-left: auto; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+.peso-kg b { font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+.peso-kg span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.peso-kg .down { color: var(--green); }
+.peso-kg .up { color: var(--red); }
