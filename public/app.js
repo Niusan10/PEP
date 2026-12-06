@@ -62,7 +62,7 @@
     { key: 'domicilio', label: 'Pedir a domicilio', one: 'Pedir a domicilio', icon: 'domicilio' },
   ];
   const TABS = [
-    { key: 'resumen', label: 'Resumen' },
+    { key: 'resumen', label: 'Dashboard' },
     { key: 'objetivos', label: 'Objetivos' },
     { key: 'habitos', label: 'Hábitos' },
     { key: 'viajes', label: 'Viajes' },
@@ -411,7 +411,7 @@
 
     return `
       <div class="section-head"><div class="kicker">Palabra ${year}</div>
-        <h2 class="${y.lema ? 'palabra' : ''}">${y.lema ? esc(y.lema) : 'Resumen del año'}</h2>
+        <h2 class="${y.lema ? 'palabra' : ''}">${y.lema ? esc(y.lema) : 'Dashboard'}</h2>
         <p><button class="linkbtn" id="editLema">${y.lema ? 'Cambiar palabra' : '+ Elegir la palabra del año'}</button></p></div>
       <div class="card"><div class="hero">${ring(pct, 'var(--green)')}
         <div><div class="t">${goalsDone} de ${goalsTotal} objetivos conseguidos</div>
