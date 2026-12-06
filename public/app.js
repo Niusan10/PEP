@@ -67,7 +67,7 @@
     { key: 'habitos', label: 'Hábitos' },
     { key: 'viajes', label: 'Viajes' },
     { key: 'oscuridad', label: 'Oscuridad' },
-    { key: 'luz', label: 'Luz' },
+    { key: 'luz', label: 'Luces y sombras' },
     { key: 'anual', label: 'Resumen del año' },
   ];
   const HABIT_COLS = [
@@ -441,11 +441,11 @@
       </div>
 
       <div class="card link" data-go="luz">
-        <div class="card-title"><h3>${badge('luz', 'gold')}Luz</h3></div>
+        <div class="card-title"><h3>${badge('luz', 'gold')}Luces y sombras</h3></div>
         <div class="stats">
           <div class="stat gold"><div class="n">${fel.length}</div><div class="l">Momentos de felicidad${isCurrent ? `<br>${inMonth(fel, 'fecha')} este mes` : ''}</div></div>
           <div class="stat green"><div class="n">${dar.length}</div><div class="l">Dar sin esperar nada${isCurrent ? `<br>${inMonth(dar, 'fecha')} este mes` : ''}</div></div>
-          <div class="stat sky"><div class="n">${dec.length}</div><div class="l">Decisiones sin pensar${isCurrent ? `<br>${inMonth(dec, 'fecha')} este mes` : ''}</div></div>
+          <div class="stat sky"><div class="n">${dec.length}</div><div class="l">Decisiones sin pensar (Asertividad)${isCurrent ? `<br>${inMonth(dec, 'fecha')} este mes` : ''}</div></div>
         </div>
       </div>
       <div class="card"><div class="hero">${ring(pct, 'var(--green)')}
@@ -499,7 +499,7 @@
       ['viajes', 'Viaje', 'sky', () => tripSheet(null)],
       ['luz', 'Momento feliz', 'gold', () => { luzFilter = 'felicidad'; happySheet(null); }],
       ['dar', 'Dar sin esperar', 'green', () => { luzFilter = 'dar'; giveSheet(null); }],
-      ['decision', 'Decisión sin pensar', 'sky', () => { luzFilter = 'decisiones'; decisionSheet(null); }],
+      ['decision', 'Decisión sin pensar (Asertividad)', 'sky', () => { luzFilter = 'decisiones'; decisionSheet(null); }],
       ['borrachera', 'Borrachera', 'night', () => darkSheet(null, 'borrachera')],
       ['atracon', 'Atracón', 'night', () => darkSheet(null, 'atracon')],
       ['malo', 'Ponerme malo', 'night', () => darkSheet(null, 'malo')],
@@ -526,7 +526,7 @@
       goals.length ? `<li><b>Objetivos conseguidos:</b> ${goals.map(esc).join(' · ')}</li>` : '',
       habits.length ? `<li><b>Hábitos consolidados:</b> ${habits.map(esc).join(' · ')}</li>` : '',
       trips.length ? `<li><b>Viajes:</b> ${trips.map((t) => esc(t.destino)).join(' · ')}</li>` : '',
-      `<li><b>Luz:</b> ${yearList(y.felicidad, 'fecha').length} momentos de felicidad · ${yearList(y.dar, 'fecha').length} veces dando sin esperar nada</li>`,
+      `<li><b>Luces y sombras:</b> ${yearList(y.felicidad, 'fecha').length} momentos de felicidad · ${yearList(y.dar, 'fecha').length} veces dando sin esperar nada</li>`,
     ].join('');
     const n = wordCount(y.resumenAnual);
     return `
@@ -1051,13 +1051,13 @@
     const dar = yearList(y.dar, 'fecha').sort(byDateDesc('fecha'));
     const dec = yearList(y.decisiones, 'fecha').sort(byDateDesc('fecha'));
     const seg = `<div class="seg">
-      <button data-f="felicidad" class="${luzFilter === 'felicidad' ? 'active' : ''}">Felicidad<span class="cnt">${fel.length}</span></button>
+      <button data-f="felicidad" class="${luzFilter === 'felicidad' ? 'active' : ''}">Momentos de felicidad<span class="cnt">${fel.length}</span></button>
       <button data-f="dar" class="${luzFilter === 'dar' ? 'active' : ''}">Dar sin esperar<span class="cnt">${dar.length}</span></button>
-      <button data-f="decisiones" class="${luzFilter === 'decisiones' ? 'active' : ''}">Decisiones sin pensar<span class="cnt">${dec.length}</span></button></div>`;
+      <button data-f="decisiones" class="${luzFilter === 'decisiones' ? 'active' : ''}">Decisiones sin pensar (Asertividad)<span class="cnt">${dec.length}</span></button></div>`;
 
     if (luzFilter === 'decisiones') {
       return `
-        <div class="section-head"><div class="kicker">Luz ${year}</div><h2>Decisiones sin pensar</h2>
+        <div class="section-head"><div class="kicker">Luces y sombras ${year}</div><h2>Decisiones sin pensar (Asertividad)</h2>
           <p>Las veces que decidiste en el momento, sin darle vueltas.</p></div>
         ${seg}
         <div class="card"><div class="card-title"><h3>${badge('decision', 'sky')}Por meses</h3><span class="meta">${dec.length} este año</span></div>${monthBars(countByMonth(y.decisiones, 'fecha'), 'sky')}</div>
@@ -1078,7 +1078,7 @@
       const bestWd = Math.max(...wd);
       const wdLabel = bestWd ? WEEKDAYS[wd.indexOf(bestWd)] : null;
       return `
-        <div class="section-head"><div class="kicker">Luz ${year}</div><h2>Lo que me da luz</h2>
+        <div class="section-head"><div class="kicker">Luces y sombras ${year}</div><h2>Momentos de felicidad</h2>
           <p>Momentos en los que vibras, para encontrar patrones.</p></div>
         ${seg}
         <div class="card"><div class="card-title"><h3>${badge('luz', 'gold')}Cuándo soy más feliz</h3><div style="display:flex;gap:6px"><button class="btn sm" id="addFeliz">${ic('plus')}Añadir</button><button class="btn sm ghost" id="editFeliz">Editar</button></div></div>
@@ -1097,7 +1097,7 @@
         ${fab('addLuz', 'Momento')}`;
     }
     return `
-      <div class="section-head"><div class="kicker">Luz ${year}</div><h2>Dar sin esperar nada</h2>
+      <div class="section-head"><div class="kicker">Luces y sombras ${year}</div><h2>Dar sin esperar nada</h2>
         <p>Lo que haces por los demás, sin ningún tipo de lucro.</p></div>
       ${seg}
       <div class="card"><div class="card-title"><h3>${badge('dar', 'green')}Por meses</h3><span class="meta">${dar.length} este año</span></div>${monthBars(countByMonth(y.dar, 'fecha'), 'green')}</div>
@@ -1246,7 +1246,7 @@
     const isNew = !m;
     const d = m || { fecha: defaultDate(), texto: '', resultado: '' };
     openSheet(`
-      <h3>${isNew ? 'Decisión sin pensar' : 'Editar decisión'}</h3>
+      <h3>${isNew ? 'Decisión sin pensar (Asertividad)' : 'Editar decisión'}</h3>
       <form id="df">
         <label>¿Qué decidiste?<textarea name="texto" required placeholder="Ej. Dije que sí al viaje sin mirar el calendario">${esc(d.texto)}</textarea></label>
         <label>¿Qué pasó después?<input name="resultado" value="${esc(d.resultado || '')}" placeholder="Opcional" /></label>
