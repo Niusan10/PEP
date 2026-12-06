@@ -413,12 +413,6 @@
       <div class="section-head"><div class="kicker">Palabra ${year}</div>
         <h2 class="${y.lema ? 'palabra' : ''}">${y.lema ? esc(y.lema) : 'Dashboard'}</h2>
         <p><button class="linkbtn" id="editLema">${y.lema ? 'Cambiar palabra' : '+ Elegir la palabra del año'}</button></p></div>
-      <div class="card"><div class="hero">${ring(pct, 'var(--green)')}
-        <div><div class="t">${goalsDone} de ${goalsTotal} objetivos conseguidos</div>
-        <div class="s">${isCurrent ? `${now.getDate()} de ${MONTHS_FULL[thisMonth]} · semana ${Math.ceil(((now - start) / 86400000 + start.getDay() + 1) / 7)} · quedan ${Math.ceil((end - now) / 86400000)} días` : (timePct === 100 ? 'Año cerrado' : 'Año por empezar')}</div>
-        <div class="progress" style="margin-top:10px"><i style="width:${timePct}%"></i></div>
-        <div class="s">${timePct}% del año transcurrido</div></div></div></div>
-
       <div class="card link" data-go="oscuridad">
         <div class="card-title"><h3>${badge('check', 'green')}Rachas limpias</h3><span class="meta">${dark.length} recaídas en ${year}</span></div>
         <div class="streak-tiles">${DARK.map((d) => { const s = streakInfo(d.key);
@@ -427,13 +421,6 @@
             <div class="st-num">${s ? s.current : '—'}</div><div class="st-unit">${s ? (s.current === 1 ? 'día' : 'días') : ''}</div>
             <div class="st-lbl">${SIN_LABEL[d.key]}</div>
             ${s ? `<div class="st-sub">${s.fromStart && !s.current ? 'empiezas hoy' : s.isRecord ? (s.next ? `meta ${s.next}` : 'máximo') : `récord ${s.prevBest}`}</div>` : ''}</div>`; }).join('')}</div>
-      </div>
-
-      <div class="card link" data-go="objetivos">
-        <div class="card-title"><h3>${badge('objetivos', 'green')}Objetivos</h3><span class="meta">${goalsDone}/${goalsTotal}</span></div>
-        ${AREAS.map((a) => { const l = y.objetivos[a.key]; const d = l.filter((g) => g.done).length; const t = Math.max(2, l.filter((g) => g.text.trim()).length);
-          return `<div class="prow"><div class="top"><span>${a.label}</span><span>${d}/${t}</span></div><div class="progress green"><i style="width:${(d / t) * 100}%"></i></div></div>`; }).join('')}
-        ${goalsSet < 6 ? `<p class="insight">Te faltan <b>${6 - goalsSet}</b> objetivo${6 - goalsSet > 1 ? 's' : ''} por definir.</p>` : ''}
       </div>
 
       <div class="card link" data-go="habitos">
@@ -461,6 +448,19 @@
           <div class="stat sky"><div class="n">${dec.length}</div><div class="l">Decisiones sin pensar${isCurrent ? `<br>${inMonth(dec, 'fecha')} este mes` : ''}</div></div>
         </div>
       </div>
+      <div class="card"><div class="hero">${ring(pct, 'var(--green)')}
+        <div><div class="t">${goalsDone} de ${goalsTotal} objetivos conseguidos</div>
+        <div class="s">${isCurrent ? `${now.getDate()} de ${MONTHS_FULL[thisMonth]} · semana ${Math.ceil(((now - start) / 86400000 + start.getDay() + 1) / 7)} · quedan ${Math.ceil((end - now) / 86400000)} días` : (timePct === 100 ? 'Año cerrado' : 'Año por empezar')}</div>
+        <div class="progress" style="margin-top:10px"><i style="width:${timePct}%"></i></div>
+        <div class="s">${timePct}% del año transcurrido</div></div></div></div>
+
+      <div class="card link" data-go="objetivos">
+        <div class="card-title"><h3>${badge('objetivos', 'green')}Objetivos</h3><span class="meta">${goalsDone}/${goalsTotal}</span></div>
+        ${AREAS.map((a) => { const l = y.objetivos[a.key]; const d = l.filter((g) => g.done).length; const t = Math.max(2, l.filter((g) => g.text.trim()).length);
+          return `<div class="prow"><div class="top"><span>${a.label}</span><span>${d}/${t}</span></div><div class="progress green"><i style="width:${(d / t) * 100}%"></i></div></div>`; }).join('')}
+        ${goalsSet < 6 ? `<p class="insight">Te faltan <b>${6 - goalsSet}</b> objetivo${6 - goalsSet > 1 ? 's' : ''} por definir.</p>` : ''}
+      </div>
+
       <button class="fab" id="quickAdd">${ic('plus')}<span>Apuntar</span></button>`;
   }
   function bindResumen(v) {
