@@ -43,6 +43,7 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    peso: '<path d="M5 6.5h14l1.5 13.5h-17z"/><path d="M9 10.5a3 3 0 0 1 6 0"/><path d="M12 10.5l1.4-1.6"/>',
     analisis: '<path d="M3.5 19.5l5-6 4 3.5 7.5-9"/><path d="M15 8h5v5"/>',
     anual: '<path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="M8.5 12h7M8.5 15h7M8.5 18h4"/>',
   };
@@ -68,6 +69,7 @@
     { key: 'habitos', label: 'Hábitos' },
     { key: 'viajes', label: 'Viajes' },
     { key: 'oscuridad', label: 'Oscuridad' },
+    { key: 'peso', label: 'Peso' },
     { key: 'luz', label: 'Luces y sombras' },
     { key: 'analisis', label: 'Análisis' },
     { key: 'anual', label: 'Resumen del año' },
@@ -372,9 +374,9 @@
   function render() {
     $('#yearLabel').textContent = year;
     const v = $('#view');
-    const fns = { analisis: viewAnalisis, anual: viewAnual, resumen: viewResumen, objetivos: viewObjetivos, habitos: viewHabitos, viajes: viewViajes, oscuridad: viewOscuridad, luz: viewLuz };
+    const fns = { peso: viewPeso, analisis: viewAnalisis, anual: viewAnual, resumen: viewResumen, objetivos: viewObjetivos, habitos: viewHabitos, viajes: viewViajes, oscuridad: viewOscuridad, luz: viewLuz };
     v.innerHTML = fns[tab]();
-    const after = { objetivos: bindObjetivos, habitos: bindHabitos, viajes: bindViajes, oscuridad: bindOscuridad, luz: bindLuz, resumen: bindResumen, anual: bindAnual }[tab];
+    const after = { objetivos: bindObjetivos, habitos: bindHabitos, viajes: bindViajes, oscuridad: bindOscuridad, luz: bindLuz, peso: bindPeso, resumen: bindResumen, anual: bindAnual }[tab];
     if (after) after(v);
   }
 
@@ -512,7 +514,7 @@
       ['nohealthy', 'NO healthy food', 'night', () => darkSheet(null, 'nohealthy')],
       ['domicilio', 'Pedir a domicilio', 'night', () => darkSheet(null, 'domicilio')],
       ['habitos', 'Hábito', 'accent', () => habitSheet(null)],
-      ['fisica', 'Peso', 'accent', () => pesoSheet(null)],
+      ['peso', 'Peso', 'accent', () => pesoSheet(null)],
       ['objetivos', 'Objetivo', 'green', () => goalSheet('fisica')],
     ];
     openSheet(`<h3>¿Qué quieres apuntar?</h3><div class="qgrid">${opts.map((o, i) => `<button class="qbtn" data-q="${i}">${badge(o[0], o[2])}<span>${o[1]}</span></button>`).join('')}</div>`, (el) => {
@@ -661,8 +663,7 @@
               ${i >= 2 ? `<button class="icon-btn del-goal" data-del-area="${a.key}" data-i="${i}" aria-label="Eliminar objetivo"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}
             </div>`).join('')}
           <button class="linkbtn" data-add-goal="${a.key}" style="margin-top:10px">+ Añadir objetivo</button>
-        </div>`).join('')}
-      ${pesoCard(y)}`;
+        </div>`).join('')}`;
   }
   function goalSheet(area) {
     openSheet(`
@@ -692,36 +693,83 @@
     const w1 = new Date(d.getFullYear(), 0, 4);
     return 1 + Math.round(((d - w1) / 86400000 - 3 + ((w1.getDay() + 6) % 7)) / 7);
   }
-  function pesoCard(y) {
-    const list = y.pesos.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
-    const last = list[list.length - 1];
-    const first = list[0];
+  // ----- Peso (sección propia): resultados semana a semana frente a las rachas de Oscuridad -----
+  const fmtKg = (n) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 1 });
+  const fmtDiff = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtKg(Math.abs(n));
+  function pesoWeeks(y) {
+    const list = y.pesos.filter((p) => p.fecha && isFinite(Number(p.kg))).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const dark = Object.values(state.years).flatMap((yy) => yy.oscuridad || []);
+    return list.map((p, i) => {
+      const prev = list[i - 1];
+      const from = prev ? prev.fecha : (() => { const d = parseISO(p.fecha); d.setDate(d.getDate() - 6); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
+      // Fallos de Oscuridad entre el pesaje anterior (excluido) y este (incluido)
+      const fallos = dark.filter((x) => x.fecha && x.fecha <= p.fecha && (prev ? x.fecha > from : x.fecha >= from));
+      return { p, kg: Number(p.kg), diff: prev ? Number(p.kg) - Number(prev.kg) : null, fallos };
+    });
+  }
+  function pesoInsight(weeks) {
+    const w = weeks.filter((x) => x.diff != null);
+    const clean = w.filter((x) => !x.fallos.length), dirty = w.filter((x) => x.fallos.length);
+    if (clean.length < 2 || dirty.length < 2) return null;
+    const avg = (l) => l.reduce((s2, x) => s2 + x.diff, 0) / l.length;
+    return { a: avg(clean), b: avg(dirty), nc: clean.length, nd: dirty.length };
+  }
+  function viewPeso() {
+    const y = Y();
+    const weeks = pesoWeeks(y);
     const goal = Number(y.pesoObjetivo) || null;
-    const fmtKg = (n) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 1 });
+    const first = weeks[0], last = weeks[weeks.length - 1];
+    const thisWeek = isoWeek(todayISO());
+    const isCurrent = year === new Date().getFullYear();
+    const doneThisWeek = isCurrent && weeks.some((x) => isoWeek(x.p.fecha) === thisWeek && daysBetween(x.p.fecha, todayISO()) < 7);
     let chart = '';
-    if (list.length > 1) {
-      const vals = list.map((p) => Number(p.kg)).concat(goal ? [goal] : []);
-      const min = Math.min(...vals) - 1, max = Math.max(...vals) + 1;
-      const W = 300, H = 90;
-      const x = (i) => (list.length === 1 ? W / 2 : (i / (list.length - 1)) * (W - 12) + 6);
-      const yy = (v) => H - 6 - ((v - min) / (max - min)) * (H - 12);
-      const pts = list.map((p, i) => `${x(i)},${yy(Number(p.kg))}`).join(' ');
-      chart = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin-top:12px">
-        ${goal ? `<line x1="0" x2="${W}" y1="${yy(goal)}" y2="${yy(goal)}" stroke="var(--green)" stroke-dasharray="4 4" stroke-width="1"/>` : ''}
-        <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        ${list.map((p, i) => `<circle cx="${x(i)}" cy="${yy(Number(p.kg))}" r="3" fill="var(--accent)"/>`).join('')}</svg>`;
+    if (weeks.length > 1) {
+      const vals = weeks.map((x) => x.kg).concat(goal ? [goal] : []);
+      const min = Math.min(...vals) - 0.5, max = Math.max(...vals) + 0.5;
+      const W = 320, H = 140;
+      const x = (i) => (i / (weeks.length - 1)) * (W - 16) + 8;
+      const yy = (v) => H - 8 - ((v - min) / (max - min)) * (H - 16);
+      const tone = (wk) => (wk.diff == null ? 'var(--accent)' : !wk.fallos.length ? 'var(--green)' : wk.fallos.length >= 2 ? 'var(--red)' : 'var(--gold)');
+      chart = `<svg viewBox="0 0 ${W} ${H}" class="peso-chart">
+        ${goal ? `<line x1="0" x2="${W}" y1="${yy(goal)}" y2="${yy(goal)}" stroke="var(--green)" stroke-dasharray="4 4" stroke-width="1"/><text x="${W - 4}" y="${yy(goal) - 4}" text-anchor="end" fill="var(--green)" font-size="9">objetivo ${fmtKg(goal)}</text>` : ''}
+        <polyline points="${weeks.map((w, i) => `${x(i)},${yy(w.kg)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        ${weeks.map((w, i) => `<circle cx="${x(i)}" cy="${yy(w.kg)}" r="3.6" fill="${tone(w)}"/>`).join('')}</svg>
+        <div class="peso-legend"><span><i style="background:var(--green)"></i>semana sin fallos</span><span><i style="background:var(--gold)"></i>1 fallo</span><span><i style="background:var(--red)"></i>2 o más</span></div>`;
     }
-    return `<div class="card">
-      <div class="card-title"><h3>${badge('fisica', 'accent')}Peso</h3><button class="btn sm" id="addPeso">${ic('plus')}Registrar</button></div>
-      ${last ? `<div class="stats">
-          <div class="stat accent"><div class="n">${fmtKg(last.kg)}</div><div class="l">kg · semana ${isoWeek(last.fecha)}</div></div>
-          <div class="stat ${first && last.kg - first.kg <= 0 ? 'green' : ''}"><div class="n">${first ? (last.kg - first.kg > 0 ? '+' : '') + fmtKg(last.kg - first.kg) : '—'}</div><div class="l">kg desde el inicio</div></div>
-          <div class="stat green"><div class="n">${goal ? fmtKg(Math.max(0, last.kg - goal)) : '—'}</div><div class="l">${goal ? `kg para ${fmtKg(goal)}` : 'Sin objetivo'}</div></div>
-        </div>${chart}
-        <div style="margin-top:10px">${list.slice().reverse().map((p) => `<div class="item" data-peso="${p.id}" style="padding:9px 0"><div class="body" style="display:flex;justify-content:space-between">
-          <span>Semana ${isoWeek(p.fecha)} <span class="muted" style="font-size:12.5px">· ${fmtDate(p.fecha)}</span></span><b style="font-weight:500">${fmtKg(p.kg)} kg</b></div></div>`).join('')}</div>`
-      : '<div class="empty">Registra tu peso para ver la evolución.</div>'}
-    </div>`;
+    const ins = pesoInsight(weeks);
+    return `
+      <div class="section-head"><div class="kicker">Peso ${year}</div><h2>Resultados</h2>
+        <p>Pésate una vez por semana. Si cumples las rachas (sin gluten, sin pedir a domicilio, comiendo sano…), aquí se tiene que notar.</p></div>
+      ${isCurrent ? `<button class="card peso-week ${doneThisWeek ? 'done' : ''}" id="addPesoWeek">
+        ${badge(doneThisWeek ? 'check' : 'fisica', doneThisWeek ? 'green' : 'accent')}
+        <div><div class="t">${doneThisWeek ? `Semana ${thisWeek} registrada` : `Registrar el peso de la semana ${thisWeek}`}</div>
+        <div class="s">${doneThisWeek ? 'Vuelve la semana que viene' : 'Toca pesarse esta semana'}</div></div>${doneThisWeek ? '' : `<span class="go">${ic('plus')}</span>`}</button>` : ''}
+      ${last ? `<div class="card">
+        <div class="stats">
+          <div class="stat accent"><div class="n">${fmtKg(last.kg)}</div><div class="l">kg ahora</div></div>
+          <div class="stat ${last.kg - first.kg <= 0 ? 'green' : 'red'}"><div class="n">${fmtDiff(last.kg - first.kg)}</div><div class="l">kg desde el ${fmtDate(first.p.fecha).replace(/ \d{4}$/, '')}</div></div>
+          <div class="stat green"><div class="n">${goal ? fmtKg(Math.max(0, last.kg - goal)) : '—'}</div><div class="l">${goal ? `kg para ${fmtKg(goal)}` : '<button class="linkbtn" id="setGoal">Poner objetivo</button>'}</div></div>
+        </div>${chart}</div>` : '<div class="card"><div class="empty">Registra tu peso para empezar a ver la evolución.</div></div>'}
+      ${ins ? `<div class="card"><div class="card-title"><h3>${badge('analisis', 'accent')}¿Se nota cumplir?</h3></div>
+        <div class="stats two">
+          <div class="stat green"><div class="n">${fmtDiff(ins.a)}</div><div class="l">kg de media en semanas sin fallos (${ins.nc})</div></div>
+          <div class="stat red"><div class="n">${fmtDiff(ins.b)}</div><div class="l">kg de media en semanas con fallos (${ins.nd})</div></div>
+        </div>
+        <p class="insight">${ins.a < ins.b ? `Las semanas que cumples, el peso responde: <b>${fmtKg(Math.abs(ins.b - ins.a))} kg</b> mejor de media que las semanas con fallos.` : 'De momento no se ve diferencia clara entre semanas limpias y con fallos. Con más semanas se verá mejor.'}</p></div>` : ''}
+      ${weeks.length ? `<div class="card"><div class="card-title"><h3>${badge('calendar')}Semana a semana</h3><span class="meta">${plural(weeks.length, 'pesaje', 'pesajes')}</span></div>
+        ${weeks.slice().reverse().map((w) => `<div class="item peso-row" data-peso="${w.p.id}">
+          <div class="body"><div class="title">Semana ${isoWeek(w.p.fecha)} <span class="muted">· ${fmtDate(w.p.fecha)}</span></div>
+            <div class="desc">${w.fallos.length ? `${plural(w.fallos.length, 'fallo', 'fallos')}: ${Array.from(new Set(w.fallos.map((f) => (DARK.find((d) => d.key === f.tipo) || {}).one))).filter(Boolean).join(', ').toLowerCase()}` : 'Semana limpia'}</div></div>
+          <div class="peso-kg"><b>${fmtKg(w.kg)}</b>${w.diff != null ? `<span class="${w.diff < 0 ? 'down' : w.diff > 0 ? 'up' : ''}">${fmtDiff(w.diff)}</span>` : ''}</div></div>`).join('')}
+      </div>` : ''}
+      ${fab('addPeso', 'Peso')}`;
+  }
+  function bindPeso(v) {
+    const y = Y();
+    $('#addPeso', v).addEventListener('click', () => pesoSheet(null));
+    const wk = $('#addPesoWeek', v); if (wk) wk.addEventListener('click', () => pesoSheet(null));
+    const sg = $('#setGoal', v); if (sg) sg.addEventListener('click', () => pesoSheet(null));
+    $$('[data-peso]', v).forEach((el) => el.addEventListener('click', () => pesoSheet(y.pesos.find((p) => p.id === el.dataset.peso))));
   }
   function pesoSheet(p) {
     const y = Y();
@@ -761,14 +809,12 @@
   }
   function bindObjetivos(v) {
     const y = Y();
-    $('#addPeso', v).addEventListener('click', () => pesoSheet(null));
     $$('[data-add-goal]', v).forEach((b) => b.addEventListener('click', () => goalSheet(b.dataset.addGoal)));
     $$('[data-del-area]', v).forEach((b) => b.addEventListener('click', () => {
       if (!confirm('¿Eliminar este objetivo?')) return;
       y.objetivos[b.dataset.delArea].splice(Number(b.dataset.i), 1);
       commit();
     }));
-    $$('[data-peso]', v).forEach((el) => el.addEventListener('click', () => pesoSheet(y.pesos.find((p) => p.id === el.dataset.peso))));
     const grow = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
     $$('.goal-text', v).forEach((inp) => {
       grow(inp);
@@ -1230,6 +1276,9 @@
       if (goal && rate < 0 && Number(l.kg) > goal) { const m = Math.ceil((Number(l.kg) - goal) / -rate); txt += ` A este ritmo llegarías a ${goal.toLocaleString('es-ES')} kg en unos ${plural(m, 'mes', 'meses')}.`; }
       add('peso', diff <= 0 ? 'good' : 'bad', diff <= 0 ? 'El peso va en buena dirección' : 'El peso va al alza', txt, 2);
     }
+    const pi = pesoInsight(pesoWeeks(y));
+    if (pi && pi.a < pi.b) add('peso', 'good', 'Cumplir se nota en la báscula', `Las semanas sin fallos en Oscuridad el peso cambia ${fmtDiff(pi.a)} kg de media; las semanas con fallos, ${fmtDiff(pi.b)} kg.`, 3);
+    else if (pi) add('peso', 'neutral', 'Aún no se ve la relación con las rachas', `Semanas sin fallos: ${fmtDiff(pi.a)} kg de media; con fallos: ${fmtDiff(pi.b)} kg.`, 1);
 
     // ---- Comparativa con el año anterior (mismo periodo) ----
     const prev = state.years[year - 1];
@@ -1247,7 +1296,7 @@
     const r = analizar();
     const AREAS_AN = [
       ['oscuridad', 'Oscuridad', 'oscuridad', 'night'], ['luz', 'Luces y sombras', 'luz', 'gold'], ['objetivos', 'Objetivos', 'objetivos', 'green'],
-      ['habitos', 'Hábitos', 'habitos', 'accent'], ['viajes', 'Viajes', 'viajes', 'sky'], ['peso', 'Peso', 'fisica', 'accent'], ['comparativa', `Frente a ${year - 1}`, 'chart', ''],
+      ['habitos', 'Hábitos', 'habitos', 'accent'], ['viajes', 'Viajes', 'viajes', 'sky'], ['peso', 'Peso', 'peso', 'accent'], ['comparativa', `Frente a ${year - 1}`, 'chart', ''],
     ];
     const row = (i) => `<div class="an-item ${i.tone}"><i></i><div><div class="an-t">${esc(i.title)}</div><div class="an-d">${esc(i.text)}</div></div></div>`;
     const top = Object.values(r).flat().filter((i) => i.score >= 2).sort((a, b) => b.score - a.score).slice(0, 3);
