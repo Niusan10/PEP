@@ -543,3 +543,11 @@ button.plus { background: none; border: 0; padding: 0; font-family: inherit; cur
 .dark-grid > :nth-child(4):nth-last-child(2), .dark-grid > :nth-child(5):last-child,
 .streak-tiles > :nth-child(4):nth-last-child(2), .streak-tiles > :nth-child(5):last-child { grid-column: span 3; }
 .side-nav button span { line-height: 1.3; }
+/* Análisis: recalcular */
+.an-refresh { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -4px 0 16px; }
+.an-refresh .btn { display: inline-flex; align-items: center; gap: 8px; }
+.an-refresh .btn .ico { width: 18px; height: 18px; }
+.an-refresh .btn.busy { opacity: .6; }
+.an-refresh .btn.busy .ico { animation: an-spin .8s linear infinite; }
+@keyframes an-spin { to { transform: rotate(360deg); } }
+.an-refresh .muted { font-size: 12.5px; }
