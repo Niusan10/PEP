@@ -539,7 +539,9 @@
         <textarea id="anualText" class="anual-text" placeholder="Este año he conseguido…">${esc(y.resumenAnual)}</textarea>
         <div class="anual-foot"><span id="anualCount">${n} ${n === 1 ? 'palabra' : 'palabras'}</span><span>Se guarda solo</span></div>
       </div>
-      <details class="card anual-pistas"><summary>Para ayudarte a recordar</summary><ul>${pistas}</ul></details>`;
+      <details class="card anual-pistas"><summary>Para ayudarte a recordar</summary><ul>${pistas}</ul></details>
+      <button class="btn primary block" id="anualPdf">Descargar resumen del año en PDF</button>
+      <p class="muted" style="font-size:12.5px;margin:8px 2px 0">Incluye lo que has escrito aquí y todo lo que has ido apuntando en ${year}.</p>`;
   }
   function bindAnual(v) {
     const ta = $('#anualText', v);
@@ -552,6 +554,89 @@
       grow();
       commit(false);
     });
+    $('#anualPdf', v).addEventListener('click', () => yearPdf());
+  }
+
+  async function yearPdf() {
+    if (!window.MiniPDF) { toast('No se pudo preparar el PDF'); return; }
+    const y = Y();
+    const pdf = window.MiniPDF({ title: `PEP ${year} · Resumen del año`, footer: `PEP · Plan Estratégico Personal · ${year}` });
+    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+    const C = { muted: '#6b7280', green: '#1f9d6a', red: '#c2414b' };
+
+    pdf.kicker(`Plan Estratégico Personal · ${year}`);
+    pdf.text(y.lema || `Resumen ${year}`, { size: 30, bold: true, lh: 1.25 });
+    pdf.text(`Resumen del año · generado el ${fmtDate(todayISO())}`, { size: 10, color: C.muted });
+
+    pdf.heading('Lo que he conseguido este año');
+    if (y.resumenAnual.trim()) pdf.text(y.resumenAnual.trim(), { size: 11.5, lh: 1.6 });
+    else pdf.text('Aún no has escrito tu resumen del año.', { color: C.muted });
+
+    // Objetivos
+    const goals = AREAS.flatMap((a) => y.objetivos[a.key].filter((g) => g.text.trim()));
+    pdf.heading(`Objetivos · ${goals.filter((g) => g.done).length} de ${Math.max(6, goals.length)} conseguidos`);
+    AREAS.forEach((a) => {
+      const l = y.objetivos[a.key].filter((g) => g.text.trim());
+      pdf.text(a.label, { bold: true, size: 11.5, lh: 1.8 });
+      if (!l.length) pdf.bullet('Sin objetivos definidos', { color: C.muted });
+      l.forEach((g) => pdf.bullet(`${g.text.trim()} — ${g.done ? `conseguido${g.date ? ' el ' + fmtDate(g.date) : ''}` : 'pendiente'}`, { dot: g.done ? C.green : C.muted, color: g.done ? '#1f2430' : C.muted }));
+    });
+
+    // Hábitos
+    const hab = (k) => y.habitos.filter((h) => h.status === k);
+    pdf.heading('Hábitos');
+    pdf.text(`${n(hab('conseguido').length, 'hábito consolidado', 'hábitos consolidados')} · ${hab('proceso').length} en proceso · ${hab('banquillo').length} en el banquillo`, { color: C.muted, size: 10.5 });
+    if (hab('conseguido').length) { pdf.text('Consolidados', { bold: true, lh: 1.8 }); hab('conseguido').forEach((h) => pdf.bullet(h.name, { dot: C.green })); }
+    if (hab('proceso').length) { pdf.text('En proceso', { bold: true, lh: 1.8 }); hab('proceso').forEach((h) => pdf.bullet(`${h.name}${h.streakStart ? ` — ${habitDays(h)} de ${HABIT_GOAL} días` : ''}`)); }
+
+    // Viajes
+    const trips = yearList(y.viajes, 'inicio').sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+    const tripDays = trips.reduce((s2, t) => s2 + (t.fin && t.fin >= t.inicio ? daysBetween(t.inicio, t.fin) + 1 : 1), 0);
+    pdf.heading('Viajes');
+    pdf.text(`${n(trips.length, 'viaje', 'viajes')} · ${n(tripDays, 'día', 'días')} fuera · ${new Set(trips.map((t) => monthOf(t.inicio))).size} de 12 meses con viaje`, { color: C.muted, size: 10.5 });
+    trips.forEach((t) => pdf.bullet(`${t.destino} — ${t.soloMes ? MONTHS_FULL[monthOf(t.inicio)] : fmtDate(t.inicio)}${!t.soloMes && t.fin && t.fin !== t.inicio ? ' a ' + fmtDate(t.fin) : ''}${t.con ? ' · con ' + t.con : ''}`));
+
+    // Oscuridad
+    const dark = yearList(y.oscuridad, 'fecha');
+    pdf.heading('Oscuridad · rachas limpias');
+    pdf.text(`${n(dark.length, 'recaída registrada', 'recaídas registradas')} en ${year}`, { color: C.muted, size: 10.5 });
+    DARK.forEach((d) => {
+      const c = dark.filter((x) => x.tipo === d.key).length;
+      const si = streakInfo(d.key);
+      pdf.bullet(`${d.label}: ${c} en ${year}${si ? ` · racha actual ${si.current} días · mejor racha ${si.best} días` : ''}`, { dot: c ? C.red : C.green });
+    });
+
+    // Luces y sombras
+    const fel = yearList(y.felicidad, 'fecha').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const dar = yearList(y.dar, 'fecha').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const dec = yearList(y.decisiones, 'fecha').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const when = (x) => (x.soloMes ? MONTHS_FULL[monthOf(x.fecha)] : fmtDate(x.fecha));
+    pdf.heading('Luces y sombras');
+    pdf.text(`${n(fel.length, 'momento', 'momentos')} de felicidad · ${n(dar.length, 'vez', 'veces')} dando sin esperar nada · ${n(dec.length, 'decisión', 'decisiones')} sin pensar`, { color: C.muted, size: 10.5 });
+    if (y.felizCuando.length) { pdf.text('Cuándo soy más feliz', { bold: true, lh: 1.8 }); y.felizCuando.forEach((t) => pdf.bullet(typeof t === 'string' ? t : (t.text || t.texto || ''))); }
+    if (fel.length) { pdf.text('Momentos de felicidad', { bold: true, lh: 1.8 }); fel.forEach((m) => pdf.bullet(`${when(m)} — ${m.texto}${m.tags && m.tags.length ? ` (${m.tags.join(', ')})` : ''}`, { dot: '#d9a21b' })); }
+    if (dar.length) { pdf.text('Dar sin esperar nada', { bold: true, lh: 1.8 }); dar.forEach((m) => pdf.bullet(`${when(m)} — ${m.texto}${m.para ? ` (a ${m.para})` : ''}`, { dot: C.green })); }
+    if (dec.length) { pdf.text('Decisiones sin pensar (Asertividad)', { bold: true, lh: 1.8 }); dec.forEach((m) => pdf.bullet(`${when(m)} — ${m.texto}${m.resultado ? ` · resultado: ${m.resultado}` : ''}`)); }
+
+    // Peso
+    const pesos = y.pesos.filter((p) => p.fecha && p.kg).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    if (pesos.length) {
+      const kg = (v) => Number(v).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' kg';
+      pdf.heading('Peso');
+      pdf.text(`De ${kg(pesos[0].kg)} (${fmtDate(pesos[0].fecha)}) a ${kg(pesos[pesos.length - 1].kg)} (${fmtDate(pesos[pesos.length - 1].fecha)})${Number(y.pesoObjetivo) ? ` · objetivo ${kg(y.pesoObjetivo)}` : ''}`);
+    }
+
+    const blob = pdf.output();
+    const name = `PEP ${year} - Resumen del año.pdf`;
+    const file = typeof File === 'function' ? new File([blob], name, { type: 'application/pdf' }) : null;
+    const mobile = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (mobile && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
   // ----- Objetivos -----
