@@ -88,6 +88,7 @@
   let tab = 'resumen';
   let habitFilter = 'proceso';
   let luzFilter = 'felicidad';
+  let darkDetail = null; // tipo de Oscuridad abierto en vista detalle
   let loaded = false;
 
   function emptyYear() {
@@ -281,6 +282,7 @@
     if (!b) return;
     setSide(false);
     tab = b.dataset.tab;
+    darkDetail = null;
     $$('#tabbar button').forEach((x) => x.classList.toggle('active', x === b));
     window.scrollTo(0, 0);
     render();
@@ -417,7 +419,7 @@
         <div class="card-title"><h3>${badge('check', 'green')}Rachas limpias</h3><span class="meta">${dark.length} recaídas en ${year}</span></div>
         <div class="streak-tiles">${DARK.map((d) => { const s = streakInfo(d.key);
           const tone = s ? streakTone(s.current) : '';
-          return `<div class="st ${tone}">${s && s.isRecord ? '<span class="sr-badge sm">Récord</span>' : ''}
+          return `<div class="st ${tone}" data-detail="${d.key}" role="button">${s && s.isRecord ? '<span class="sr-badge sm">Récord</span>' : ''}
             <div class="st-num">${s ? s.current : '—'}</div><div class="st-unit">${s ? (s.current === 1 ? 'día' : 'días') : ''}</div>
             <div class="st-lbl">${SIN_LABEL[d.key]}</div>
             ${s ? `<div class="st-sub">${s.fromStart && !s.current ? 'empiezas hoy' : s.isRecord ? (s.next ? `meta ${s.next}` : 'máximo') : `récord ${s.prevBest}`}</div>` : ''}</div>`; }).join('')}</div>
@@ -465,6 +467,7 @@
   }
   function bindResumen(v) {
     $('#editLema', v).addEventListener('click', () => lemaSheet());
+    $$('[data-detail]', v).forEach((el) => el.addEventListener('click', (e) => { e.stopPropagation(); openDark(el.dataset.detail); }));
     $('#quickAdd', v).addEventListener('click', () => quickAddSheet());
     $$('[data-go]', v).forEach((c) => c.addEventListener('click', () => {
       tab = c.dataset.go;
@@ -946,12 +949,12 @@
   }
   function streakRow(d, big) {
     const s = streakInfo(d.key);
-    if (!s) return `<div class="streak-row"><div class="sr-icon">${ic(d.icon)}</div><div class="sr-main">
+    if (!s) return `<div class="streak-row" data-detail="${d.key}"><div class="sr-icon">${ic(d.icon)}</div><div class="sr-main">
       <div class="sr-num"><b>—</b></div><div class="sr-lbl">${SIN_LABEL[d.key]}</div><div class="sr-sub">Sin registros todavía</div></div></div>`;
     const target = s.isRecord ? (s.next || s.current) : s.prevBest;
     const pct = target ? Math.min(100, (s.current / target) * 100) : 100;
     const tone = streakTone(s.current);
-    return `<div class="streak-row ${tone} ${big ? 'big' : ''}">
+    return `<div class="streak-row ${tone} ${big ? 'big' : ''}" data-detail="${d.key}">
       <div class="sr-icon">${ic(d.icon)}</div>
       <div class="sr-main">
         <div class="sr-top"><div class="sr-num"><b>${s.current}</b><span>${s.current === 1 ? 'día' : 'días'}</span></div>
@@ -972,7 +975,46 @@
   }
 
   // ----- Oscuridad -----
+  function openDark(tipo) {
+    tab = 'oscuridad';
+    darkDetail = tipo;
+    $$('#tabbar button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+    try { history.pushState({ dark: tipo }, ''); } catch { /* nada */ }
+    window.scrollTo(0, 0);
+    render();
+  }
+  window.addEventListener('popstate', () => { if (darkDetail) { darkDetail = null; render(); } });
+  function closeDark() {
+    if (history.state && history.state.dark) history.back();
+    else { darkDetail = null; window.scrollTo(0, 0); render(); }
+  }
+  function viewDarkDetail() {
+    const y = Y();
+    const d = DARK.find((k) => k.key === darkDetail) || DARK[0];
+    const all = y.oscuridad.filter((x) => x.tipo === d.key);
+    const list = yearList(all, 'fecha').sort(byDateDesc('fecha'));
+    const now = new Date();
+    const isCurrent = year === now.getFullYear();
+    const inMonth = list.filter((x) => isCurrent && monthOf(x.fecha) === now.getMonth()).length;
+    return `
+      <button class="linkbtn back-link" id="darkBack">‹ Oscuridad</button>
+      <div class="section-head"><div class="kicker">Oscuridad ${year}</div><h2>${d.label}</h2></div>
+      <div class="card streaks-card">${streakRow(d, true)}</div>
+      <div class="stats" style="margin-bottom:12px">
+        <div class="stat night"><div class="n">${list.length}</div><div class="l">en ${year}</div></div>
+        ${isCurrent ? `<div class="stat night"><div class="n">${inMonth}</div><div class="l">este mes</div></div>` : ''}
+      </div>
+      <div class="card"><div class="card-title"><h3>${badge('chart')}Por meses</h3></div>${monthBars(countByMonth(all, 'fecha'), 'night')}</div>
+      <div class="card"><div class="card-title"><h3>${badge('calendar')}Calendario</h3></div>${heatmap(list, 'fecha', 'l')}</div>
+      <div class="card"><div class="card-title"><h3>${badge(d.icon, 'night')}Listado</h3><span class="meta">${list.length}</span></div>
+        ${list.length ? list.map((x) => `<div class="item" data-id="${x.id}">${dateBox(x.fecha)}<div class="body"><div class="title">${d.one}</div>
+            <div class="desc">${WEEKDAYS[parseISO(x.fecha).getDay()]}${x.nota ? ' · ' + esc(x.nota) : ''}</div></div></div>`).join('')
+          : `<div class="empty">Nada registrado en ${year}.</div>`}
+      </div>
+      ${fab('addDark', 'Registrar')}`;
+  }
   function viewOscuridad() {
+    if (darkDetail) return viewDarkDetail();
     const y = Y();
     const list = yearList(y.oscuridad, 'fecha').sort(byDateDesc('fecha'));
     const last = (tipo) => y.oscuridad.filter((x) => x.tipo === tipo).sort(byDateDesc('fecha'))[0];
@@ -985,11 +1027,11 @@
         ${DARK.map((d) => {
           const l = last(d.key);
           const since = l ? daysBetween(l.fecha, todayISO()) : null;
-          return `<button class="dark-btn" data-add="${d.key}">
+          return `<div class="dark-btn" data-detail="${d.key}" role="button">
             ${badge(d.icon, 'night')}<div class="n">${list.filter((x) => x.tipo === d.key).length}</div>
             <div class="l">${d.label}</div>
-            <div class="s">en ${year}</div>
-            <span class="plus">${ic('plus')}Registrar</span></button>`;
+            <div class="s">en ${year} · ver todo</div>
+            <button class="plus" data-add="${d.key}">${ic('plus')}Registrar</button></div>`;
         }).join('')}
       </div>
       <div class="card"><div class="card-title"><h3>${badge('chart')}Por meses</h3><span class="meta">${list.length} en total</span></div>${monthBars(counts, 'night')}</div>
@@ -1005,8 +1047,10 @@
   }
   function bindOscuridad(v) {
     const y = Y();
-    $$('[data-add]', v).forEach((b) => b.addEventListener('click', () => darkSheet(null, b.dataset.add)));
-    $('#addDark', v).addEventListener('click', () => darkSheet(null, 'borrachera'));
+    if (darkDetail) $('#darkBack', v).addEventListener('click', closeDark);
+    $$('[data-detail]', v).forEach((el) => el.addEventListener('click', () => openDark(el.dataset.detail)));
+    $$('[data-add]', v).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); darkSheet(null, b.dataset.add); }));
+    $('#addDark', v).addEventListener('click', () => darkSheet(null, darkDetail || 'borrachera'));
     $$('.item[data-id]', v).forEach((el) => el.addEventListener('click', () => darkSheet(y.oscuridad.find((x) => x.id === el.dataset.id))));
   }
   function darkSheet(x, tipo) {
