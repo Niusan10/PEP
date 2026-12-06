@@ -60,7 +60,6 @@
     { key: 'atracon', label: 'Atracones', one: 'Atracón', icon: 'atracon' },
     { key: 'malo', label: 'Ponerme malo', one: 'Ponerme malo', icon: 'malo' },
     { key: 'gluten', label: 'Gluten', one: 'Gluten', icon: 'gluten' },
-    { key: 'nohealthy', label: 'NO healthy food', one: 'NO healthy food', icon: 'nohealthy' },
     { key: 'domicilio', label: 'Pedir a domicilio', one: 'Pedir a domicilio', icon: 'domicilio' },
   ];
   const TABS = [
@@ -68,7 +67,7 @@
     { key: 'objetivos', label: 'Objetivos' },
     { key: 'habitos', label: 'Hábitos' },
     { key: 'viajes', label: 'Viajes' },
-    { key: 'oscuridad', label: 'Oscuridad' },
+    { key: 'oscuridad', label: 'Oscuridad/autodestrucción' },
     { key: 'peso', label: 'Peso' },
     { key: 'luz', label: 'Luces y sombras' },
     { key: 'analisis', label: 'Análisis' },
@@ -272,7 +271,7 @@
   $('#sheetWrap').addEventListener('click', (e) => { if (e.target.hasAttribute('data-close')) closeSheet(); });
 
   // ---------- Navegación ----------
-  $('#tabbar').innerHTML = TABS.map((t) => `<button data-tab="${t.key}" class="${t.key === tab ? 'active' : ''}">${ic(t.key)}<span>${t.label}</span></button>`).join('');
+  $('#tabbar').innerHTML = TABS.map((t) => `<button data-tab="${t.key}" class="${t.key === tab ? 'active' : ''}">${ic(t.key)}<span>${t.label.replace('/', '/<wbr>')}</span></button>`).join('');
   const setSide = (open) => { document.body.classList.toggle('side-open', open); };
   $('#sideToggle').addEventListener('click', () => setSide(!document.body.classList.contains('side-open')));
   $('#sideBackdrop').addEventListener('click', () => setSide(false));
@@ -401,7 +400,7 @@
     const hc = (k) => y.habitos.filter((h) => h.status === k).length;
     const trips = yearList(y.viajes, 'inicio');
     const tripMonths = new Set(trips.map((t) => monthOf(t.inicio))).size;
-    const dark = yearList(y.oscuridad, 'fecha');
+    const dark = yearList(darkRecs(y), 'fecha');
     const fel = yearList(y.felicidad, 'fecha');
     const dar = yearList(y.dar, 'fecha');
     const dec = yearList(y.decisiones, 'fecha');
@@ -511,7 +510,6 @@
       ['atracon', 'Atracón', 'night', () => darkSheet(null, 'atracon')],
       ['malo', 'Ponerme malo', 'night', () => darkSheet(null, 'malo')],
       ['gluten', 'Gluten', 'night', () => darkSheet(null, 'gluten')],
-      ['nohealthy', 'NO healthy food', 'night', () => darkSheet(null, 'nohealthy')],
       ['domicilio', 'Pedir a domicilio', 'night', () => darkSheet(null, 'domicilio')],
       ['habitos', 'Hábito', 'accent', () => habitSheet(null)],
       ['peso', 'Peso', 'accent', () => pesoSheet(null)],
@@ -601,8 +599,8 @@
     trips.forEach((t) => pdf.bullet(`${t.destino} — ${t.soloMes ? MONTHS_FULL[monthOf(t.inicio)] : fmtDate(t.inicio)}${!t.soloMes && t.fin && t.fin !== t.inicio ? ' a ' + fmtDate(t.fin) : ''}${t.con ? ' · con ' + t.con : ''}`));
 
     // Oscuridad
-    const dark = yearList(y.oscuridad, 'fecha');
-    pdf.heading('Oscuridad · rachas limpias');
+    const dark = yearList(darkRecs(y), 'fecha');
+    pdf.heading('Oscuridad/autodestrucción · rachas limpias');
     pdf.text(`${n(dark.length, 'recaída registrada', 'recaídas registradas')} en ${year}`, { color: C.muted, size: 10.5 });
     DARK.forEach((d) => {
       const c = dark.filter((x) => x.tipo === d.key).length;
@@ -698,7 +696,7 @@
   const fmtDiff = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtKg(Math.abs(n));
   function pesoWeeks(y) {
     const list = y.pesos.filter((p) => p.fecha && isFinite(Number(p.kg))).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
-    const dark = Object.values(state.years).flatMap((yy) => yy.oscuridad || []);
+    const dark = Object.values(state.years).flatMap((yy) => darkRecs(yy));
     return list.map((p, i) => {
       const prev = list[i - 1];
       const from = prev ? prev.fecha : (() => { const d = parseISO(p.fecha); d.setDate(d.getDate() - 6); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
@@ -739,7 +737,7 @@
     const ins = pesoInsight(weeks);
     return `
       <div class="section-head"><div class="kicker">Peso ${year}</div><h2>Resultados</h2>
-        <p>Pésate una vez por semana. Si cumples las rachas (sin gluten, sin pedir a domicilio, comiendo sano…), aquí se tiene que notar.</p></div>
+        <p>Pésate una vez por semana. Si cumples las rachas (sin gluten, sin pedir a domicilio…), aquí se tiene que notar.</p></div>
       ${isCurrent ? `<button class="card peso-week ${doneThisWeek ? 'done' : ''}" id="addPesoWeek">
         ${badge(doneThisWeek ? 'check' : 'fisica', doneThisWeek ? 'green' : 'accent')}
         <div><div class="t">${doneThisWeek ? `Semana ${thisWeek} registrada` : `Registrar el peso de la semana ${thisWeek}`}</div>
@@ -1057,6 +1055,8 @@
 
   // ----- Rachas limpias -----
   const MILESTONES = [7, 15, 30, 60, 90, 180, 365, 730];
+  // Solo cuentan los registros de tipos que siguen activos (los de tipos retirados se conservan pero no se muestran)
+  const darkRecs = (yy) => ((yy && yy.oscuridad) || []).filter((x) => DARK.some((d) => d.key === x.tipo));
   const SIN_LABEL = { borrachera: 'sin borracheras', atracon: 'sin atracones', malo: 'sin ponerme malo', gluten: 'sin gluten', nohealthy: 'comiendo sano', domicilio: 'sin pedir a domicilio' };
   // Colores de racha: menos de 3 días en rojo, de 3 a 9 normal, 10 o más en verde
   const streakTone = (n) => (n >= 10 ? 'good' : n < 3 ? 'zero' : '');
@@ -1133,7 +1133,7 @@
     const tripShare = Math.min(1, tripDays.size / elapsed);
 
     // ---- Oscuridad ----
-    const dark = yearList(y.oscuridad, 'fecha').filter((x) => x.fecha <= yEnd);
+    const dark = yearList(darkRecs(y), 'fecha').filter((x) => x.fecha <= yEnd);
     if (dark.length >= 4) {
       const wd = Array(7).fill(0); dark.forEach((x) => wd[parseISO(x.fecha).getDay()]++);
       const weekend = (wd[0] + wd[5] + wd[6]) / dark.length;
@@ -1175,9 +1175,9 @@
       const best = rachas.slice().sort((a, b) => b.s.current - a.s.current)[0];
       if (best.s.current >= 7) add('oscuridad', 'good', `Tu mejor racha: ${best.s.current} días ${SIN_LABEL[best.d.key]}`, best.s.isRecord ? 'Es tu récord. Cada día que sumas es nuevo territorio.' : `Tu récord está en ${best.s.prevBest} días; te faltan ${best.s.prevBest - best.s.current}.`, 2);
       const worst = rachas.slice().sort((a, b) => b.c - a.c)[0];
-      if (worst.c >= 3) add('oscuridad', 'neutral', `${worst.d.label} es lo que más se repite`, `${plural(worst.c, 'vez', 'veces')} en ${year}, el ${pctTxt(worst.c / Math.max(1, dark.length))} de todo lo registrado en Oscuridad. Si eliges una sola batalla, es esta.`, 2);
+      if (worst.c >= 3) add('oscuridad', 'neutral', `${worst.d.label} es lo que más se repite`, `${plural(worst.c, 'vez', 'veces')} en ${year}, el ${pctTxt(worst.c / Math.max(1, dark.length))} de todo lo registrado en Oscuridad/autodestrucción. Si eliges una sola batalla, es esta.`, 2);
     }
-    if (!dark.length && isCurrent && monthsElapsed > 1) add('oscuridad', 'good', 'Año sin recaídas registradas', 'No hay nada apuntado en Oscuridad este año. Si es real, es un logro enorme.', 2);
+    if (!dark.length && isCurrent && monthsElapsed > 1) add('oscuridad', 'good', 'Año sin recaídas registradas', 'No hay nada apuntado en Oscuridad/autodestrucción este año. Si es real, es un logro enorme.', 2);
 
     // ---- Luces y sombras ----
     const fel = yearList(y.felicidad, 'fecha');
@@ -1277,7 +1277,7 @@
       add('peso', diff <= 0 ? 'good' : 'bad', diff <= 0 ? 'El peso va en buena dirección' : 'El peso va al alza', txt, 2);
     }
     const pi = pesoInsight(pesoWeeks(y));
-    if (pi && pi.a < pi.b) add('peso', 'good', 'Cumplir se nota en la báscula', `Las semanas sin fallos en Oscuridad el peso cambia ${fmtDiff(pi.a)} kg de media; las semanas con fallos, ${fmtDiff(pi.b)} kg.`, 3);
+    if (pi && pi.a < pi.b) add('peso', 'good', 'Cumplir se nota en la báscula', `Las semanas sin fallos en Oscuridad/autodestrucción el peso cambia ${fmtDiff(pi.a)} kg de media; las semanas con fallos, ${fmtDiff(pi.b)} kg.`, 3);
     else if (pi) add('peso', 'neutral', 'Aún no se ve la relación con las rachas', `Semanas sin fallos: ${fmtDiff(pi.a)} kg de media; con fallos: ${fmtDiff(pi.b)} kg.`, 1);
 
     // ---- Comparativa con el año anterior (mismo periodo) ----
@@ -1285,9 +1285,9 @@
     if (prev) {
       const cut = (s2) => `${year - 1}${s2.slice(4)}`;
       const pEnd = cut(yEnd);
-      const pd = (prev.oscuridad || []).filter((x) => x.fecha && yearOf(x.fecha) === year - 1 && x.fecha <= pEnd).length;
+      const pd = darkRecs(prev).filter((x) => x.fecha && yearOf(x.fecha) === year - 1 && x.fecha <= pEnd).length;
       const pf = (prev.felicidad || []).filter((x) => x.fecha && yearOf(x.fecha) === year - 1 && x.fecha <= pEnd).length;
-      if (pd || dark.length) add('comparativa', dark.length <= pd ? 'good' : 'bad', `Oscuridad: ${dark.length} frente a ${pd} en ${year - 1}`, `Contando hasta la misma fecha del año. ${dark.length < pd ? `${pd - dark.length} recaídas menos.` : dark.length > pd ? `${dark.length - pd} más que el año pasado.` : 'Igual que el año pasado.'}`, 2);
+      if (pd || dark.length) add('comparativa', dark.length <= pd ? 'good' : 'bad', `Oscuridad/autodestrucción: ${dark.length} frente a ${pd} en ${year - 1}`, `Contando hasta la misma fecha del año. ${dark.length < pd ? `${pd - dark.length} recaídas menos.` : dark.length > pd ? `${dark.length - pd} más que el año pasado.` : 'Igual que el año pasado.'}`, 2);
       if (pf || fel.length) add('comparativa', fel.length >= pf ? 'good' : 'neutral', `Momentos felices: ${fel.length} frente a ${pf} en ${year - 1}`, 'Contando hasta la misma fecha del año.', 1);
     }
     return out;
@@ -1295,7 +1295,7 @@
   function viewAnalisis() {
     const r = analizar();
     const AREAS_AN = [
-      ['oscuridad', 'Oscuridad', 'oscuridad', 'night'], ['luz', 'Luces y sombras', 'luz', 'gold'], ['objetivos', 'Objetivos', 'objetivos', 'green'],
+      ['oscuridad', 'Oscuridad/autodestrucción', 'oscuridad', 'night'], ['luz', 'Luces y sombras', 'luz', 'gold'], ['objetivos', 'Objetivos', 'objetivos', 'green'],
       ['habitos', 'Hábitos', 'habitos', 'accent'], ['viajes', 'Viajes', 'viajes', 'sky'], ['peso', 'Peso', 'peso', 'accent'], ['comparativa', `Frente a ${year - 1}`, 'chart', ''],
     ];
     const row = (i) => `<div class="an-item ${i.tone}"><i></i><div><div class="an-t">${esc(i.title)}</div><div class="an-d">${esc(i.text)}</div></div></div>`;
@@ -1332,8 +1332,8 @@
     const isCurrent = year === now.getFullYear();
     const inMonth = list.filter((x) => isCurrent && monthOf(x.fecha) === now.getMonth()).length;
     return `
-      <button class="linkbtn back-link" id="darkBack">‹ Oscuridad</button>
-      <div class="section-head"><div class="kicker">Oscuridad ${year}</div><h2>${d.label}</h2></div>
+      <button class="linkbtn back-link" id="darkBack">‹ Oscuridad/autodestrucción</button>
+      <div class="section-head"><div class="kicker">Oscuridad/autodestrucción ${year}</div><h2>${d.label}</h2></div>
       <div class="card streaks-card">${streakRow(d, true)}</div>
       <div class="stats" style="margin-bottom:12px">
         <div class="stat night"><div class="n">${list.length}</div><div class="l">en ${year}</div></div>
@@ -1351,11 +1351,11 @@
   function viewOscuridad() {
     if (darkDetail) return viewDarkDetail();
     const y = Y();
-    const list = yearList(y.oscuridad, 'fecha').sort(byDateDesc('fecha'));
+    const list = yearList(darkRecs(y), 'fecha').sort(byDateDesc('fecha'));
     const last = (tipo) => y.oscuridad.filter((x) => x.tipo === tipo).sort(byDateDesc('fecha'))[0];
-    const counts = countByMonth(y.oscuridad, 'fecha');
+    const counts = countByMonth(darkRecs(y), 'fecha');
     return `
-      <div class="section-head"><div class="kicker">Oscuridad ${year}</div><h2>Lo que quiero reducir</h2>
+      <div class="section-head"><div class="kicker">Oscuridad/autodestrucción ${year}</div><h2>Lo que quiero reducir</h2>
         <p>Registrar sin juzgar. Ver el patrón es el primer paso.</p></div>
       ${streaksCard(true)}
       <div class="dark-grid">
@@ -1370,7 +1370,7 @@
         }).join('')}
       </div>
       <div class="card"><div class="card-title"><h3>${badge('chart')}Por meses</h3><span class="meta">${list.length} en total</span></div>${monthBars(counts, 'night')}</div>
-      <div class="card"><div class="card-title"><h3>${badge('calendar')}Calendario</h3></div>${heatmap(yearList(y.oscuridad, 'fecha'), 'fecha', 'l')}</div>
+      <div class="card"><div class="card-title"><h3>${badge('calendar')}Calendario</h3></div>${heatmap(yearList(darkRecs(y), 'fecha'), 'fecha', 'l')}</div>
       <div class="card"><div class="card-title"><h3>Registro</h3></div>
         ${list.length ? list.map((x) => {
           const d = DARK.find((k) => k.key === x.tipo) || DARK[0];
